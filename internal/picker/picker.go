@@ -30,6 +30,9 @@ func Line(m session.Meta, now time.Time) string {
 	}
 	title = strings.Join(strings.Fields(title), " ")
 	var tags []string
+	if m.Agent != "" {
+		tags = append(tags, "["+m.Agent+"]")
+	}
 	if m.Repo != "" {
 		tags = append(tags, "@"+m.Repo)
 	}
@@ -155,9 +158,9 @@ func ResumeDir(cwd, home string) string {
 	return home
 }
 
-// Resume は dir に移って claude --resume を exec する。ccreel のプロセスは claude に置き換わる。
-func Resume(claude, id, dir string, extra, env []string) error {
-	path, err := exec.LookPath(claude)
+// Resume は dir に移って対象エージェント（claude / agy）を exec する。ccreel のプロセスは起動先に置き換わる。
+func Resume(bin string, args []string, dir string, env []string) error {
+	path, err := exec.LookPath(bin)
 	if err != nil {
 		return err
 	}
@@ -165,29 +168,29 @@ func Resume(claude, id, dir string, extra, env []string) error {
 		return err
 	}
 	// fzf が描いたものが端末に残っていると、claude の信頼の確認のように画面を消さずに描く表示が重なって崩れる。
-	// claude に渡す前に画面を消す
+	// 起動先に渡す前に画面を消す
 	if tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0); err == nil {
 		tty.WriteString("\x1b[H\x1b[2J\x1b[3J")
 		tty.Close()
 	}
-	argv := append([]string{filepath.Base(claude), "--resume", id}, extra...)
+	argv := append([]string{filepath.Base(bin)}, args...)
 	return syscall.Exec(path, argv, env)
 }
 
-// OpenWindow は tmux の新しいウィンドウで claude --resume を起動する。いまのペインは動かさない。
-// 新しいウィンドウは tmux サーバーの環境で始まるので、claude に要る変数は setEnv で明示して渡す。
-func OpenWindow(claude, id, dir string, extra, setEnv []string) error {
-	path, err := exec.LookPath(claude)
+// OpenWindow は tmux の新しいウィンドウで対象エージェントを起動する。いまのペインは動かさない。
+// 新しいウィンドウは tmux サーバーの環境で始まるので、起動先に要る変数は setEnv で明示して渡す。
+func OpenWindow(bin string, args []string, dir string, setEnv []string) error {
+	path, err := exec.LookPath(bin)
 	if err != nil {
 		return err
 	}
-	args := []string{"new-window", "-d", "-c", dir}
+	tmuxArgs := []string{"new-window", "-d", "-c", dir}
 	for _, kv := range setEnv {
-		args = append(args, "-e", kv)
+		tmuxArgs = append(tmuxArgs, "-e", kv)
 	}
-	args = append(args, path, "--resume", id)
-	args = append(args, extra...)
-	if out, err := exec.Command("tmux", args...).CombinedOutput(); err != nil {
+	tmuxArgs = append(tmuxArgs, path)
+	tmuxArgs = append(tmuxArgs, args...)
+	if out, err := exec.Command("tmux", tmuxArgs...).CombinedOutput(); err != nil {
 		return fmt.Errorf("tmux new-window: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil

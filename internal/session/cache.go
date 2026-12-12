@@ -8,7 +8,7 @@ import (
 )
 
 // 一覧の組み立てを変えたら上げる。古い版が書いた行を、組み立て直さずに出さないため
-const cacheVersion = 1
+const cacheVersion = 2
 
 // cached は jsonl 1本ぶんの Scan の結果。Headless は Meta の JSON に出さないので別に持つ
 type cached struct {

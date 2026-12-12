@@ -18,7 +18,7 @@
         # 外部コマンドとして呼ぶもの。タイマーから起動されると PATH が細いので補う。
         # 利用者の PATH にあるものを優先するため後ろに足す
         postInstall = ''
-          wrapProgram $out/bin/ccreel --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.fzf pkgs.ripgrep pkgs.rsync pkgs.openssh ]}
+          wrapProgram $out/bin/ccreel --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.fzf pkgs.ripgrep pkgs.rsync pkgs.openssh pkgs.sqlite ]}
           install -Dm644 skills/ccreel/SKILL.md $out/share/ccreel/skills/ccreel/SKILL.md
         '';
         # テストは rsync と sh で一時ディレクトリのハブを動かすので、サンドボックスの外（CI）で回す

@@ -163,14 +163,30 @@ func decided(cs []Candidate) bool {
 // collect は1つの config dir から、番号・言葉のどれかに当たるセッションを集め、言葉ごとの本文の当たり数を添える。
 // @リポ だけの指定では本文を探さず、そのリポの全部のセッションを候補にする。
 func collect(q Query, o Options, configDir string) ([]Candidate, error) {
-	root := filepath.Join(configDir, "projects")
-	if _, err := os.Stat(root); err != nil {
-		return nil, nil
+	var out []Candidate
+	if fi, err := os.Stat(filepath.Join(configDir, "projects")); err == nil && fi.IsDir() {
+		cs, err := collectClaude(q, o, configDir)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cs...)
 	}
+	if fi, err := os.Stat(filepath.Join(configDir, "brain")); err == nil && fi.IsDir() {
+		cs, err := collectAgy(q, o, configDir)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cs...)
+	}
+	return out, nil
+}
+
+func collectClaude(q Query, o Options, configDir string) ([]Candidate, error) {
+	root := filepath.Join(configDir, "projects")
 	found := map[string]bool{}
 	prelim := map[string]int{}
 	if len(q.Terms) == 0 && q.Issue == "" {
-		paths, err := session.Discover(configDir)
+		paths, err := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
 		if err != nil {
 			return nil, err
 		}
@@ -218,14 +234,66 @@ func collect(q Query, o Options, configDir string) ([]Candidate, error) {
 			prelim[p] += titleScore
 		}
 	}
+	return finishCollect(found, prelim, inRepo, q, o, configDir), nil
+}
 
+func collectAgy(q Query, o Options, configDir string) ([]Candidate, error) {
+	root := filepath.Join(configDir, "brain")
+	allPaths, err := filepath.Glob(filepath.Join(root, "*", ".system_generated", "logs", "transcript.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	if len(allPaths) == 0 {
+		return nil, nil
+	}
+	info := session.LoadAgyInfo(configDir)
+	byID := make(map[string]string, len(allPaths))
+	var inRepo map[string]int
+	if q.Repo != "" {
+		inRepo = map[string]int{}
+	}
+	for _, p := range allPaths {
+		id := session.ID(p)
+		byID[id] = p
+		if inRepo != nil && info[id].Repo == q.Repo {
+			inRepo[p] = 1
+		}
+	}
+	found := map[string]bool{}
+	prelim := map[string]int{}
+	if len(q.Terms) == 0 && q.Issue == "" {
+		for _, p := range allPaths {
+			found[p] = true
+		}
+	}
+	for _, t := range q.Terms {
+		counts, err := countAgy(root, t, allPaths)
+		if err != nil {
+			return nil, err
+		}
+		for p, n := range counts {
+			found[p] = true
+			prelim[p] += bodyScore(n)
+		}
+		lt := strings.ToLower(t)
+		for id, p := range byID {
+			if title := info[id].Title; title != "" && strings.Contains(strings.ToLower(title), lt) {
+				found[p] = true
+				prelim[p] += titleScore
+			}
+		}
+	}
+	return finishCollect(found, prelim, inRepo, q, o, configDir), nil
+}
+
+func finishCollect(found map[string]bool, prelim, inRepo map[string]int, q Query, o Options, configDir string) []Candidate {
 	paths := make([]string, 0, len(found))
 	mtime := map[string]int64{}
 	for p := range found {
 		if inRepo != nil && inRepo[p] == 0 {
 			continue
 		}
-		if o.Exclude != "" && strings.TrimSuffix(filepath.Base(p), ".jsonl") == o.Exclude {
+		if o.Exclude != "" && session.ID(p) == o.Exclude {
 			continue
 		}
 		if fi, err := os.Stat(p); err == nil {
@@ -253,7 +321,7 @@ func collect(q Query, o Options, configDir string) ([]Candidate, error) {
 	for _, m := range session.ScanAllTerms(paths, q.Terms) {
 		out = append(out, Candidate{Meta: m, ConfigDir: configDir})
 	}
-	return out, nil
+	return out
 }
 
 // score は点を付け、残すべき候補なら true を返す。
@@ -306,9 +374,21 @@ func score(c *Candidate, q Query, o Options) bool {
 // count は projects 直下のセッションごとに、pattern に当たった行の数を返す。大文字小文字は区別しない。
 // rg が無ければ同じことを Go で行う。
 func count(root, pattern string, fixed bool) (map[string]int, error) {
+	return countWith(root, pattern, fixed, []string{"--max-depth", "2", "--glob", "*.jsonl"}, func() ([]string, error) {
+		return filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
+	})
+}
+
+func countAgy(root, pattern string, paths []string) (map[string]int, error) {
+	return countWith(root, pattern, true, []string{"--hidden", "--no-ignore", "--max-depth", "4", "--glob", "transcript.jsonl"}, func() ([]string, error) {
+		return paths, nil
+	})
+}
+
+func countWith(root, pattern string, fixed bool, rgOpts []string, fallbackPaths func() ([]string, error)) (map[string]int, error) {
 	out := map[string]int{}
 	if _, err := exec.LookPath("rg"); err == nil {
-		args := []string{"-c", "-i", "--max-depth", "2", "--glob", "*.jsonl"}
+		args := append([]string{"-c", "-i"}, rgOpts...)
 		if fixed {
 			args = append(args, "-F")
 		}
@@ -336,7 +416,7 @@ func count(root, pattern string, fixed bool) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	paths, err := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
+	paths, err := fallbackPaths()
 	if err != nil {
 		return nil, err
 	}

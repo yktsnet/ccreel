@@ -21,6 +21,7 @@ import (
 type Meta struct {
 	ID          string    `json:"id"`
 	Path        string    `json:"path"`
+	Agent       string    `json:"agent,omitempty"`
 	Project     string    `json:"project"`
 	CWD         string    `json:"cwd"`
 	Repo        string    `json:"repo"`
@@ -37,9 +38,18 @@ type Meta struct {
 	Hits map[string]int `json:"-"`
 }
 
-// Discover は projects 直下のセッションだけを返す。<uuid>/subagents などの付属物は一覧に出さない。
+// Discover は projects 直下のセッションと、Antigravity の brain 配下の transcript を返す。
+// <uuid>/subagents などの付属物は一覧に出さない。
 func Discover(configDir string) ([]string, error) {
-	return filepath.Glob(filepath.Join(configDir, "projects", "*", "*.jsonl"))
+	claude, err := filepath.Glob(filepath.Join(configDir, "projects", "*", "*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	agy, err := filepath.Glob(filepath.Join(configDir, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	return append(claude, agy...), nil
 }
 
 // ErrNotFound は、ID に当たるセッションが無いとき。
@@ -55,12 +65,17 @@ func Find(configDir, prefix string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	agyPaths, err := filepath.Glob(filepath.Join(configDir, "brain", prefix+"*", ".system_generated", "logs", "transcript.jsonl"))
+	if err != nil {
+		return "", err
+	}
+	paths = append(paths, agyPaths...)
 	if len(paths) == 0 {
 		return "", fmt.Errorf("%w %q in %s", ErrNotFound, prefix, configDir)
 	}
 	var ids []string
 	for _, p := range paths {
-		if id := sessionID(p); !slices.Contains(ids, id) {
+		if id := ID(p); !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}
@@ -70,7 +85,11 @@ func Find(configDir, prefix string) (string, error) {
 	return newest(paths), nil
 }
 
-func sessionID(path string) string {
+// ID はセッションファイルのパスから UUID を取り出す。
+func ID(path string) string {
+	if isAgyTranscript(path) {
+		return agySessionID(path)
+	}
 	return strings.TrimSuffix(filepath.Base(path), ".jsonl")
 }
 
@@ -130,6 +149,9 @@ func Scan(path string) (Meta, error) {
 
 // scan は terms があれば、同じ読み出しの中で Meta.Hits を数える。数えるために読み直すと find が遅くなる
 func scan(path string, terms []string) (Meta, error) {
+	if isAgyTranscript(path) {
+		return scanAgy(path, terms, nil)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return Meta{}, err
@@ -137,7 +159,7 @@ func scan(path string, terms []string) (Meta, error) {
 	defer f.Close()
 
 	m := Meta{
-		ID:      sessionID(path),
+		ID:      ID(path),
 		Path:    path,
 		Project: filepath.Base(filepath.Dir(path)),
 	}
@@ -422,6 +444,16 @@ func ScanAllTerms(paths []string, terms []string) []Meta {
 
 // scanEach は paths と同じ並びで結果を返す。読めなかったファイルは nil にする
 func scanEach(paths []string, terms []string) []*Meta {
+	// Antigravity の会話は1本ごとに sqlite3 を呼ばず、ルートごとにまとめて1回だけ読む
+	agyByRoot := map[string]map[string]agySummary{}
+	for _, p := range paths {
+		if isAgyTranscript(p) {
+			r := agyRoot(p)
+			if _, ok := agyByRoot[r]; !ok {
+				agyByRoot[r] = loadAgySummaries(r)
+			}
+		}
+	}
 	out := make([]*Meta, len(paths))
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
@@ -431,7 +463,16 @@ func scanEach(paths []string, terms []string) []*Meta {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if m, err := scan(p, terms); err == nil {
+			var (
+				m   Meta
+				err error
+			)
+			if isAgyTranscript(p) {
+				m, err = scanAgy(p, terms, agyByRoot[agyRoot(p)])
+			} else {
+				m, err = scan(p, terms)
+			}
+			if err == nil {
 				out[i] = &m
 			}
 		}()
