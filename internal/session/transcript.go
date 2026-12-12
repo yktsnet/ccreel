@@ -44,6 +44,9 @@ type block struct {
 
 // ReadTurns はセッション1本をターンに分ける。最初の発言より前の応答は捨てる。
 func ReadTurns(path string) ([]Turn, error) {
+	if isAgyTranscript(path) {
+		return readAgyTurns(path)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -129,7 +132,7 @@ func toolInput(raw json.RawMessage) string {
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	for _, k := range []string{"command", "file_path", "pattern", "url", "query", "description", "prompt"} {
+	for _, k := range []string{"command", "CommandLine", "file_path", "Path", "pattern", "url", "query", "description", "prompt"} {
 		if v, ok := in[k].(string); ok && v != "" {
 			return v
 		}

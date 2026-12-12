@@ -218,6 +218,9 @@ func runList(args []string, w, _ io.Writer) error {
 		if m.Issue != "" {
 			title = "#" + m.Issue + " " + title
 		}
+		if m.Agent != "" {
+			title = "[" + m.Agent + "] " + title
+		}
 		fmt.Fprintf(w, "%s  %s  %-20s  %s\n", shortID(m.ID), m.Updated.Local().Format("2006-01-02 15:04"), m.Repo, title)
 	}
 	return nil
@@ -475,6 +478,9 @@ func runPush(args []string, w, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if session.IsAgyDir(o.ConfigDir) {
+		return fmt.Errorf("antigravity config dir %s is local-only and cannot be synced with the hub", o.ConfigDir)
+	}
 	o.Force = *force
 	st, err := hubsync.Push(o)
 	if err == hubsync.ErrBusy {
@@ -497,6 +503,9 @@ func runPull(args []string, w, _ io.Writer) error {
 	o, err := opts()
 	if err != nil {
 		return err
+	}
+	if session.IsAgyDir(o.ConfigDir) {
+		return fmt.Errorf("antigravity config dir %s is local-only and cannot be synced with the hub", o.ConfigDir)
 	}
 	st, err := hubsync.Pull(o)
 	if err != nil {
@@ -538,6 +547,9 @@ func runPick(args []string, _, errw io.Writer) error {
 	// ハブが未設定でも、手元の履歴だけで選べるようにする
 	if err == nil && !*noPull {
 		for _, d := range dirs {
+			if session.IsAgyDir(d) {
+				continue
+			}
 			if _, err := hubsync.Pull(withConfigDir(o, configDir, d)); err != nil {
 				fmt.Fprintf(errw, "ccreel: pull of %s failed, showing local sessions only: %v\n", d, err)
 			}
@@ -637,7 +649,8 @@ func resume(configDir, id string, keepDir bool, extra []string, errw io.Writer) 
 	if dir != m.CWD {
 		fmt.Fprintf(errw, "ccreel: %s is not here; resuming in %s\n", m.CWD, dir)
 	}
-	return picker.Resume(claudeCommand(), m.ID, dir, extra, claudeEnv(configDir))
+	bin, args, env := resumeSpec(m, configDir, extra)
+	return picker.Resume(bin, args, dir, env)
 }
 
 func openWindow(configDir, id string, keepDir bool, extra []string) error {
@@ -650,13 +663,23 @@ func openWindow(configDir, id string, keepDir bool, extra []string) error {
 		return err
 	}
 	home, _ := os.UserHomeDir()
+	bin, args, env := resumeSpec(m, configDir, extra)
 	var setEnv []string
-	for _, kv := range claudeEnv(configDir) {
-		if strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
-			setEnv = append(setEnv, kv)
+	if m.Agent != session.AgentAgy {
+		for _, kv := range env {
+			if strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
+				setEnv = append(setEnv, kv)
+			}
 		}
 	}
-	return picker.OpenWindow(claudeCommand(), m.ID, picker.ResumeDir(m.CWD, home), extra, setEnv)
+	return picker.OpenWindow(bin, args, picker.ResumeDir(m.CWD, home), setEnv)
+}
+
+func resumeSpec(m session.Meta, configDir string, extra []string) (bin string, args, env []string) {
+	if m.Agent == session.AgentAgy {
+		return agyCommand(), append([]string{"--conversation", m.ID}, extra...), os.Environ()
+	}
+	return claudeCommand(), append([]string{"--resume", m.ID}, extra...), claudeEnv(configDir)
 }
 
 // locateForResume は resume で開くセッションと config dir を決める。keepDir なら、別の config dir にある
@@ -664,7 +687,7 @@ func openWindow(configDir, id string, keepDir bool, extra []string) error {
 // 下にある jsonl しか開けないので、別の config dir で始めた会話をこの config dir で続けるには写すしかない
 func locateForResume(primary, id string, keepDir bool) (string, string, error) {
 	path, dir, err := findSession(primary, id, false)
-	if err != nil || !keepDir || filepath.Clean(dir) == filepath.Clean(primary) {
+	if err != nil || !keepDir || filepath.Clean(dir) == filepath.Clean(primary) || session.IsAgyDir(dir) {
 		return path, dir, err
 	}
 	dst := filepath.Join(primary, "projects", filepath.Base(filepath.Dir(path)), filepath.Base(path))
@@ -707,6 +730,13 @@ func claudeCommand() string {
 		return c
 	}
 	return "claude"
+}
+
+func agyCommand() string {
+	if c := os.Getenv("CCREEL_AGY"); c != "" {
+		return c
+	}
+	return "agy"
 }
 
 // claude には選んだのと同じ config dir を見せる。既定の ~/.claude のときに CLAUDE_CONFIG_DIR を新たに
@@ -755,6 +785,9 @@ func runPreview(args []string, w, _ io.Writer) error {
 	}
 	fmt.Fprintf(w, "# %s\n\n", title)
 	var meta []string
+	if m.Agent != "" {
+		meta = append(meta, "`"+m.Agent+"`")
+	}
 	if m.Repo != "" {
 		meta = append(meta, "`@"+m.Repo+"`")
 	}
@@ -830,6 +863,9 @@ func hubDirs(dirs []string) []string {
 	}
 	var out []string
 	for _, d := range dirs {
+		if session.IsAgyDir(d) {
+			continue
+		}
 		if hd := filepath.Join(h.Root, filepath.Base(d)); !slices.Contains(dirs, hd) {
 			out = append(out, hd)
 		}
@@ -879,7 +915,7 @@ func findIn(dirs []string, id string) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		if path != "" && filepath.Base(p) != filepath.Base(path) {
+		if path != "" && session.ID(p) != session.ID(path) {
 			return "", "", fmt.Errorf("%q matches different sessions in %s and %s", id, dir, d)
 		}
 		if path == "" || fi.ModTime().After(mod) {
@@ -935,6 +971,9 @@ func runFind(args []string, w, _ io.Writer) error {
 		title := cd.Title
 		if title == "" {
 			title = oneLine(cd.FirstPrompt, 60)
+		}
+		if cd.Agent != "" {
+			title = "[" + cd.Agent + "] " + title
 		}
 		issue := ""
 		if cd.Issue != "" {

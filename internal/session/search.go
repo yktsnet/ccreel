@@ -32,22 +32,29 @@ type SearchOptions struct {
 // Candidates は query を含むセッションを返す。全文を decode する前に、rg で生の jsonl から絞る。
 // rg が無ければ同じ絞り込みを Go で行う。
 func Candidates(configDir, query string) ([]string, error) {
-	root := filepath.Join(configDir, "projects")
-	// CCREEL_CONFIG_DIRS には、まだ使っていない config dir が入っていることがある。rg は無いパスを失敗にする
-	if _, err := os.Stat(root); err != nil {
-		return nil, nil
-	}
 	if _, err := exec.LookPath("rg"); err == nil {
-		out, err := exec.Command("rg", "-l", "-F", "-i", "--max-depth", "2", "--glob", "*.jsonl", "--", query, root).Output()
-		var ee *exec.ExitError
-		// rg は1件も当たらないと終了コード1を返す
-		if errors.As(err, &ee) && ee.ExitCode() == 1 {
-			return nil, nil
+		var hits []string
+		// CCREEL_CONFIG_DIRS には、まだ使っていない config dir が入っていることがある。rg は無いパスを失敗にする
+		if root := filepath.Join(configDir, "projects"); dirExists(root) {
+			h, err := rgFiles(query, root, "--max-depth", "2", "--glob", "*.jsonl")
+			if err != nil {
+				return nil, err
+			}
+			hits = append(hits, h...)
 		}
-		if err != nil {
-			return nil, err
+		if root := filepath.Join(configDir, "brain"); dirExists(root) {
+			// .system_generated は隠しディレクトリなので --hidden --no-ignore が要る
+			h, err := rgFiles(query, root, "--hidden", "--no-ignore", "--max-depth", "4", "--glob", "transcript.jsonl")
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range h {
+				if isAgyTranscript(p) {
+					hits = append(hits, p)
+				}
+			}
 		}
-		return strings.Split(strings.TrimSpace(string(out)), "\n"), nil
+		return hits, nil
 	}
 	paths, err := Discover(configDir)
 	if err != nil {
@@ -62,6 +69,30 @@ func Candidates(configDir, query string) ([]string, error) {
 		}
 	}
 	return hits, nil
+}
+
+func dirExists(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
+func rgFiles(query, root string, extra ...string) ([]string, error) {
+	args := append([]string{"-l", "-F", "-i"}, extra...)
+	args = append(args, "--", query, root)
+	out, err := exec.Command("rg", args...).Output()
+	var ee *exec.ExitError
+	// rg は1件も当たらないと終了コード1を返す
+	if errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s := strings.TrimSpace(string(out))
+	if s == "" {
+		return nil, nil
+	}
+	return strings.Split(s, "\n"), nil
 }
 
 // Search は候補を新しい順に読み、発言と応答の中で query に当たった箇所を返す。

@@ -23,6 +23,10 @@ func TestLine(t *testing.T) {
 	if cols := strings.Split(Line(m, now), "\t"); cols[1] != "Fix parser" {
 		t.Errorf("title not preferred: %q", cols)
 	}
+	m.Agent = session.AgentAgy
+	if cols := strings.Split(Line(m, now), "\t"); cols[2] != dim+"[agy] @demo #417"+reset {
+		t.Errorf("agy tag missing: %q", cols[2])
+	}
 }
 
 func TestAgo(t *testing.T) {
