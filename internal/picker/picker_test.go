@@ -44,11 +44,11 @@ func TestAgo(t *testing.T) {
 		{now.Add(-3*time.Hour - 40*time.Minute), "*3h"},
 		{now.Add(-23*time.Hour - 59*time.Minute), "*23h"},
 		// 24時間ちょうどが日数との境目
-		{now.Add(-24 * time.Hour), "*1"},
-		{now.Add(-47 * time.Hour), "*1"},
-		{now.Add(-3*24*time.Hour - time.Hour), "*3"},
-		{now.Add(-9*24*time.Hour - 23*time.Hour), "*9"},
-		// 10日より前は * を付けず週で出す。*1 が *10 以降に当たらないように
+		{now.Add(-24 * time.Hour), "*1d"},
+		{now.Add(-47 * time.Hour), "*1d"},
+		{now.Add(-3*24*time.Hour - time.Hour), "*3d"},
+		{now.Add(-9*24*time.Hour - 23*time.Hour), "*9d"},
+		// 10日より前は * を付けず週で出す。*1d が *10d 以降に当たらないように
 		{now.Add(-10 * 24 * time.Hour), "1w"},
 		{now.Add(-14 * 24 * time.Hour), "2w"},
 		{now.Add(-63 * 24 * time.Hour), "9w"},
