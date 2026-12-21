@@ -15,8 +15,8 @@ func TestLine(t *testing.T) {
 	m := session.Meta{ID: "11111111-aaaa", Repo: "demo", Issue: "417", FirstPrompt: "fix\nthe  parser", Updated: now.Add(-time.Hour)}
 	cols := strings.Split(Line(m, now), "\t")
 	// タイトルを先頭に、@リポ #番号 と日は後ろに薄く出す
-	if len(cols) != 5 || cols[0] != "11111111-aaaa" || cols[1] != "fix the parser" ||
-		cols[2] != dim+"@demo #417"+reset || cols[3] != dim+"*0"+reset || cols[4] != dim+"1h"+reset {
+	if len(cols) != 4 || cols[0] != "11111111-aaaa" || cols[1] != "fix the parser" ||
+		cols[2] != dim+"@demo #417"+reset || cols[3] != dim+"*1h"+reset {
 		t.Errorf("Line = %q", cols)
 	}
 	m.Title = "Fix parser"
@@ -36,11 +36,14 @@ func TestAgo(t *testing.T) {
 		t    time.Time
 		want string
 	}{
-		{now.Add(-30 * time.Second), "*0"},
-		// 日付をまたいでも、24時間以内は *0
-		{now.Add(-time.Hour), "*0"},
-		{now.Add(-23*time.Hour - 59*time.Minute), "*0"},
-		// 24時間ちょうどが *1 との境目
+		{now.Add(-30 * time.Second), "*now"},
+		{now.Add(-12 * time.Minute), "*12m"},
+		{now.Add(-59 * time.Minute), "*59m"},
+		// 日付をまたいでも、24時間以内は経過時間で出す
+		{now.Add(-time.Hour), "*1h"},
+		{now.Add(-3*time.Hour - 40*time.Minute), "*3h"},
+		{now.Add(-23*time.Hour - 59*time.Minute), "*23h"},
+		// 24時間ちょうどが日数との境目
 		{now.Add(-24 * time.Hour), "*1"},
 		{now.Add(-47 * time.Hour), "*1"},
 		{now.Add(-3*24*time.Hour - time.Hour), "*3"},
@@ -49,39 +52,12 @@ func TestAgo(t *testing.T) {
 		{now.Add(-10 * 24 * time.Hour), "1w"},
 		{now.Add(-14 * 24 * time.Hour), "2w"},
 		{now.Add(-63 * 24 * time.Hour), "9w"},
-		// 時計のずれで未来の時刻が来ても *0 にする
-		{now.Add(time.Hour), "*0"},
+		// 時計のずれで未来の時刻が来ても *now にする
+		{now.Add(time.Hour), "*now"},
 	}
 	for _, c := range cases {
 		if got := Ago(c.t, now); got != c.want {
 			t.Errorf("Ago(%v) = %q, want %q", c.t, got, c.want)
-		}
-	}
-}
-
-func TestElapsed(t *testing.T) {
-	now := time.Date(2026, 3, 10, 0, 30, 0, 0, time.Local)
-	cases := []struct {
-		t    time.Time
-		want string
-	}{
-		{now.Add(-30 * time.Second), "now"},
-		{now.Add(-12 * time.Minute), "12m"},
-		{now.Add(-59 * time.Minute), "59m"},
-		// 日付をまたいだ24時間以内にも出す
-		{now.Add(-time.Hour), "1h"},
-		{now.Add(-3*time.Hour - 40*time.Minute), "3h"},
-		{now.Add(-23*time.Hour - 59*time.Minute), "23h"},
-		// 時計のずれで未来の時刻が来ても now にする
-		{now.Add(time.Minute), "now"},
-		// 24時間を過ぎたら出さない
-		{now.Add(-24 * time.Hour), ""},
-		{now.Add(-47 * time.Hour), ""},
-		{now.Add(-10 * 24 * time.Hour), ""},
-	}
-	for _, c := range cases {
-		if got := Elapsed(c.t, now); got != c.want {
-			t.Errorf("Elapsed(%v) = %q, want %q", c.t, got, c.want)
 		}
 	}
 }
