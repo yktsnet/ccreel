@@ -28,7 +28,7 @@ ccreel is a tool for resuming. It lists conversations from all repos one per lin
 ## Pick from the list and resume
 
 Type `ccreel` and sessions from every repo and every config dir are listed one per line, newest first. fzf opens full screen, and the right pane shows the conversation under the cursor.
-What you type narrows the list as you go. Narrow by repo with `@app`, by issue number with `#417`, or to the last 24 hours with `*0`, and combine them freely. Conversations held in a worktree are grouped under the original repo.
+What you type narrows the list as you go. Narrow by repo with `@app`, by issue number with `#417`, or by time since the last update with `*3h` or `*1` (a day ago), and combine them freely. Conversations held in a worktree are grouped under the original repo.
 Enter moves to the directory the conversation was last working in and resumes it. Select several with Tab, and the second one onward opens in new tmux windows.
 
 ## Let Claude Code find it
