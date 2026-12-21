@@ -43,10 +43,11 @@ func Line(m session.Meta, now time.Time) string {
 }
 
 // Ago は一覧に出す更新の目安。24時間以内は経過時間（1分未満は *now、60分未満は分の *12m、それ以上は時間の *23h）、
-// それより前は更新からの経過時間を24時間ごとに数えた日数（*1〜*9）、10日以上前は週（2w）で返す。
+// それより前は更新からの経過時間を24時間ごとに数えた日数（*1d〜*9d）、10日以上前は週（2w）で返す。
 // 日を暦ではなく24時間で数えるのは、深夜0時をまたいで終えた作業を一続きに探せるようにするため。
 // 分と時間は組み合わせない。並ぶ順の見当と、別のペインや端末でいま開いているかもしれないことが分かれば足りる。
-// * を付けるのは24時間以内と1桁の日数だけにし、*1 が *10〜*19 に当たらないようにする
+// 単位を付けるのは、*1d と打ったときに *1h・*12m に当たらないようにするため。
+// * を付けるのは24時間以内と9日までにし、*1d が *10d〜*19d に当たらないようにする
 func Ago(t, now time.Time) string {
 	d := max(now.Sub(t), 0)
 	days := int(d / (24 * time.Hour))
@@ -58,7 +59,7 @@ func Ago(t, now time.Time) string {
 	case days == 0:
 		return fmt.Sprintf("*%dh", int(d/time.Hour))
 	case days < 10:
-		return fmt.Sprintf("*%d", days)
+		return fmt.Sprintf("*%dd", days)
 	}
 	return fmt.Sprintf("%dw", days/7)
 }
@@ -97,7 +98,7 @@ func Pick(metas []session.Meta, o Options) ([]string, error) {
 		// 幅が足りない端末では、タイトルを切らないようにプレビューを下へ回す。fzf の <N は端末ではなくプレビュー欄の幅で比べる
 		"--preview", preview, "--preview-window", "right,55%,wrap,<60(down,45%,wrap)",
 		"--bind", "ctrl-/:toggle-preview",
-		"--header", "enter: resume · tab: select several (tmux windows) · ctrl-/: preview · narrow with @repo #issue *3h *1 …",
+		"--header", "enter: resume · tab: select several (tmux windows) · ctrl-/: preview · narrow with @repo #issue *3h *1d …",
 		"--query", o.Query,
 	}
 	args = append(args, o.Extra...)
