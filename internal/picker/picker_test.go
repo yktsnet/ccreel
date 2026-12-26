@@ -32,10 +32,10 @@ func TestLine(t *testing.T) {
 	}
 }
 
-// Guarantee: Ago returns times within 24 hours as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise.
-// Guarantee: Ago returns elapsed time within 24 hours even across a date change.
-// Guarantee: For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (216 to 240 hours ago) returns * followed by the number of days and d (*3d).
-// Guarantee: Ago returns times older than 9 days in weeks (2w).
+// Guarantee: Ago returns times less than 24 hours ago as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise.
+// Guarantee: Ago returns elapsed time for less than 24 hours ago even across a date change.
+// Guarantee: For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (less than 240 hours ago) returns * followed by the number of days and d (*3d).
+// Guarantee: Ago returns times 10 days (240 hours) ago or earlier in weeks, rounded down (2w).
 // Guarantee: Ago returns *now even when clock skew yields a future time.
 func TestAgo(t *testing.T) {
 	// Just after midnight. By calendar days, 1 hour ago would be yesterday
