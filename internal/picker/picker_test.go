@@ -10,6 +10,9 @@ import (
 	"github.com/yktsnet/ccreel/internal/session"
 )
 
+// Guarantee: Line builds one fzf line as tab-separated "UUID, title, @repo #number, time since update".
+// Guarantee: Line prints the columns after the title in a dim color.
+// Guarantee: When there is no title, Line uses the first prompt, put on one line, in place of the title.
 func TestLine(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local)
 	m := session.Meta{ID: "11111111-aaaa", Repo: "demo", Issue: "417", FirstPrompt: "fix\nthe  parser", Updated: now.Add(-time.Hour)}
@@ -29,6 +32,11 @@ func TestLine(t *testing.T) {
 	}
 }
 
+// Guarantee: Ago returns times within 24 hours as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise.
+// Guarantee: Ago returns elapsed time within 24 hours even across a date change.
+// Guarantee: For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (216 to 240 hours ago) returns * followed by the number of days and d (*3d).
+// Guarantee: Ago returns times older than 9 days in weeks (2w).
+// Guarantee: Ago returns *now even when clock skew yields a future time.
 func TestAgo(t *testing.T) {
 	// Just after midnight. By calendar days, 1 hour ago would be yesterday
 	now := time.Date(2026, 3, 10, 0, 30, 0, 0, time.Local)
@@ -62,6 +70,9 @@ func TestAgo(t *testing.T) {
 	}
 }
 
+// Guarantee: ResumeDir returns the recorded cwd if it exists locally.
+// Guarantee: When the recorded cwd does not exist locally, ResumeDir returns the nearest ancestor that exists locally.
+// Guarantee: ResumeDir returns the home when the ancestor is the home itself or above the home, and when cwd is empty.
 func TestResumeDir(t *testing.T) {
 	tmp := t.TempDir()
 	repo := filepath.Join(tmp, "src", "demo")
@@ -89,6 +100,7 @@ func TestResumeDir(t *testing.T) {
 	}
 }
 
+// Guarantee: When multiple lines are selected in fzf, selectedIDs returns the UUIDs of all the lines in the order selected.
 func TestSelectedIDs(t *testing.T) {
 	out := "aaaa\tfirst\t@demo\t*0\nbbbb\tsecond\t@demo\t*1\n"
 	got := selectedIDs(out)

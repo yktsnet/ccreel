@@ -30,6 +30,14 @@ Verify reading changes with the fixtures in `testdata/`. Fixtures are built from
 do not copy real history (the contents of `~/.claude*/projects`). Run against real history only
 to look at run time or counts, and do not leave the output in the repo.
 
+## Guarantees
+
+What the `ccreel` CLI's subcommands and output, the shape of the data placed on the hub, the promises of push and pull, and the `find` ranking the bundled skill relies on promise is written as `// Guarantee: <one English sentence>` right before the test that holds it. The look of the fzf screen, operations checked by hand, and internals (such as the provisional-ranking hit count staying the same where rg is absent) are not guarantees.
+
+- Before adding, changing or removing a guarantee, put the English sentence and its Japanese translation in the issue's 保証 section and get the user's approval
+- After editing the comments, regenerate `docs/guarantees.md` with `python3 .claude/scripts/guarantees.py list --write`. Do not edit it by hand
+- Before committing, run `python3 .claude/scripts/guarantees.py changed` and ask the user about any existing guarantee it reports that was not approved
+
 ## No real values
 
 The hub destination, device names and the list of config dirs are passed in from a config file or environment variables.

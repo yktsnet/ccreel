@@ -4,6 +4,8 @@ import (
 	"testing"
 )
 
+// Guarantee: A session search snippet keeps the specified number of characters before and after the matched term and adds … where it was cut off.
+// Guarantee: A session search snippet looks for the term case-insensitively.
 func TestSnippet(t *testing.T) {
 	cases := []struct {
 		text, q string
@@ -24,6 +26,7 @@ func TestSnippet(t *testing.T) {
 	}
 }
 
+// Guarantee: Session search covers the sessions directly under projects and does not match a term that appears only in subagent records.
 func TestCandidates(t *testing.T) {
 	paths, err := Candidates(fixtureDir, "LOGROTATE")
 	if err != nil {
@@ -42,6 +45,10 @@ func TestCandidates(t *testing.T) {
 	}
 }
 
+// Guarantee: Session search looks only at prompts and response texts by default.
+// Guarantee: With Tools set, session search also looks at tool input and output.
+// Guarantee: Session search can cap the number of hits returned from one session.
+// Guarantee: Session search can cap the total number of hits.
 func TestSearch(t *testing.T) {
 	paths, _ := Discover(fixtureDir)
 

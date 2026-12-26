@@ -36,6 +36,9 @@ func ids(r Result) string {
 	return fmt.Sprint(out)
 }
 
+// Guarantee: ParseQuery reads @name as a repository filter.
+// Guarantee: ParseQuery reads #12 and 12 as Issue numbers.
+// Guarantee: ParseQuery also keeps an Issue number as a body term.
 func TestParseQuery(t *testing.T) {
 	q := ParseQuery([]string{"@demo", "#12 parser"})
 	if q.Repo != "demo" || q.Issue != "12" || fmt.Sprint(q.Terms) != "[12 parser]" {
@@ -43,6 +46,10 @@ func TestParseQuery(t *testing.T) {
 	}
 }
 
+// Guarantee: Find returns sessions whose title (including a name given with /rename) matches a term.
+// Guarantee: Find returns sessions whose body matches a term.
+// Guarantee: Find attaches to each candidate the reasons it matched (title:term, body:term×count).
+// Guarantee: The body count that Find attaches to a reason is the number of human prompts and response texts that contain the term.
 func TestFindByTitleAndBody(t *testing.T) {
 	r := find(t, "parser")
 	if ids(r) != "[11111111]" || !r.Decided {
@@ -53,6 +60,8 @@ func TestFindByTitleAndBody(t *testing.T) {
 	}
 }
 
+// Guarantee: Find returns sessions whose branch or worktree name has a matching Issue number.
+// Guarantee: Find puts issue #number at the head of the reasons of a candidate that matched by Issue number.
 func TestFindByIssue(t *testing.T) {
 	r := find(t, "#12")
 	if ids(r) != "[11111111]" || r.Candidates[0].Reasons[0] != "issue #12" {
@@ -60,6 +69,7 @@ func TestFindByIssue(t *testing.T) {
 	}
 }
 
+// Guarantee: When given only @repo, Find returns only the sessions of that repository.
 func TestFindByRepoOnly(t *testing.T) {
 	r := find(t, "@other")
 	if ids(r) != "[22222222]" {
@@ -67,6 +77,7 @@ func TestFindByRepoOnly(t *testing.T) {
 	}
 }
 
+// Guarantee: Find ranks a session with the term in its title above a session that only repeats the term in its body.
 func TestTitleOutranksBody(t *testing.T) {
 	// demo has parser in the title, other has logs in the body. Each matches only one of the words
 	r := find(t, "logs", "parser")
@@ -78,6 +89,7 @@ func TestTitleOutranksBody(t *testing.T) {
 	}
 }
 
+// Guarantee: Find does not return the session passed in Exclude (the one being talked in now).
 func TestExcludeCurrent(t *testing.T) {
 	res, err := Find(ParseQuery([]string{"parser"}), Options{ConfigDirs: []string{fixture}, Exclude: demo})
 	if err != nil {
@@ -88,12 +100,15 @@ func TestExcludeCurrent(t *testing.T) {
 	}
 }
 
+// Guarantee: Find returns ErrEmpty when there is no term, number, or repository.
 func TestEmptyQuery(t *testing.T) {
 	if _, err := Find(Query{}, Options{ConfigDirs: []string{fixture}}); err != ErrEmpty {
 		t.Errorf("err = %v", err)
 	}
 }
 
+// Guarantee: decided is true only when the first place is at least 1.5 times the second place and also at least 20 points ahead of it.
+// Guarantee: When there is only one candidate, decided treats the second place as 0 points.
 func TestDecided(t *testing.T) {
 	c := func(scores ...int) []Candidate {
 		var cs []Candidate
@@ -158,6 +173,8 @@ func writeSession(t *testing.T, dir, id, branch, title, body string, n int) {
 	}
 }
 
+// Guarantee: Find returns sessions whose title (including a name given with /rename) matches a term.
+// Guarantee: Find attaches to each candidate the reasons it matched (title:term, body:term×count).
 func TestFindByCustomTitle(t *testing.T) {
 	dir := t.TempDir()
 	const id = "aaaaaaaa-0000-4000-8000-000000000005"
@@ -180,6 +197,8 @@ func TestFindByCustomTitle(t *testing.T) {
 	}
 }
 
+// Guarantee: Find ranks a session with the term in its title above a session that only repeats the term in its body.
+// Guarantee: Find ranks a session that did the work of an Issue (matching branch or worktree number) above a session that only repeats the number in its body.
 func TestRanking(t *testing.T) {
 	dir := t.TempDir()
 	const (
@@ -229,6 +248,7 @@ func writeRepoSession(t *testing.T, dir, repo, id, text string, n int) {
 	}
 }
 
+// Guarantee: Find applies @repo before narrowing to the read limit (40 sessions), so it returns the sessions of that repository even when more sessions than the limit in other repositories have a higher provisional score.
 func TestRepoIsAppliedBeforeTheReadLimit(t *testing.T) {
 	dir := t.TempDir()
 	// Place more tied sessions from another repo, with higher provisional scores, than the read limit
@@ -249,6 +269,8 @@ func TestRepoIsAppliedBeforeTheReadLimit(t *testing.T) {
 	}
 }
 
+// Guarantee: Find removes the session passed in Exclude before narrowing to the read limit.
+// Guarantee: Find does not count a session removed by Exclude toward the number of sessions read.
 func TestExcludeIsAppliedBeforeTheReadLimit(t *testing.T) {
 	dir := t.TempDir()
 	// The current session ranks first provisionally, exactly the limit's number sit below it, and the target is last
@@ -275,6 +297,7 @@ func TestExcludeIsAppliedBeforeTheReadLimit(t *testing.T) {
 	}
 }
 
+// Guarantee: For the same history and the same words, Find returns the same candidates in the same order every time.
 func TestFindIsDeterministic(t *testing.T) {
 	dir := t.TempDir()
 	for i := 0; i < scanMax+10; i++ {
@@ -299,6 +322,7 @@ func TestFindIsDeterministic(t *testing.T) {
 	}
 }
 
+// Guarantee: Find does not match the body on a term that appears only in tool calls and tool output.
 func TestBodyIgnoresToolOutput(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "projects", "-home-alice-src-app", "cccccccc-0000-4000-8000-000000000001.jsonl")

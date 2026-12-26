@@ -9,6 +9,9 @@ import (
 
 var demoPath = filepath.Join(fixtureDir, "projects", "-home-alice-src-demo", "11111111-1111-4111-8111-111111111111.jsonl")
 
+// Guarantee: ReadTurns splits a session into turns, each made of one human prompt and the responses (text, tool calls, and tool output) up to the next prompt.
+// Guarantee: ReadTurns attaches to tool output the name of the tool that was called.
+// Guarantee: The final reply of a turn is the last text in the turn.
 func TestReadTurns(t *testing.T) {
 	turns, err := ReadTurns(demoPath)
 	if err != nil {
@@ -39,6 +42,10 @@ func TestReadTurns(t *testing.T) {
 	}
 }
 
+// Guarantee: session.Find looks up a session ID by the first few characters of the UUID.
+// Guarantee: session.Find rejects with an error a spec that matches no session.
+// Guarantee: session.Find rejects with an error a spec that contains anything other than hexadecimal digits and hyphens.
+// Guarantee: session.Find rejects with an error a spec that matches multiple sessions.
 func TestFind(t *testing.T) {
 	if p, err := Find(fixtureDir, "1111"); err != nil || p != demoPath {
 		t.Errorf("Find(1111) = %q, %v", p, err)
@@ -65,6 +72,7 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// Guarantee: The summary inserted automatically after a compact is not counted as a human prompt.
 func TestPromptTextSkipsCompactSummary(t *testing.T) {
 	r := record{Type: "user", Message: []byte(`{"role":"user","content":"This session is being continued from a previous conversation that ran out of context."}`)}
 	if _, ok := promptText(r); ok {
@@ -72,6 +80,12 @@ func TestPromptTextSkipsCompactSummary(t *testing.T) {
 	}
 }
 
+// Guarantee: A prompt with an attached image is counted as a human prompt.
+// Guarantee: A prompt starting with <pasted_content> is counted as a human prompt.
+// Guarantee: Text indicating an interruption ([Request interrupted by user], including the for tool use form) is not counted as a human prompt.
+// Guarantee: A message containing tool_result is not counted as a human prompt.
+// Guarantee: Notifications of background work are not counted as human prompts.
+// Guarantee: Command output is not counted as a human prompt.
 func TestPromptTextShapes(t *testing.T) {
 	cases := []struct {
 		name, content string
