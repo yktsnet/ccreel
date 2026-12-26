@@ -1,26 +1,26 @@
 ---
 name: pr-workflow
-description: Issueファイルに基づく実装から、確認者の判定と、必要なときだけ行う user の確認（使い心地・合意から外れたこと・実機）を経て PR を出し、user の OK でマージするまでの標準フロー
+description: Standard flow from implementing from an Issue file, through the verifier's verdict and, only when needed, the user's checks (feel of use, departures from the agreement, real devices), to opening a PR and merging with the user's OK
 disable-model-invocation: true
 ---
-以下の手順でissueを実行する。$ARGUMENTSにissueファイルのパスを渡す。
-**前提: AI は実装してコミットし、確認者（`issue-verifier`）の判定を受け、user に見てもらうものがあるときだけ止まり、指摘をこのセッションで直す。挙動の正しさは確認者が確かめ、user が見るのは使い心地・起票時の合意から外れたこと・エージェントが実行できない確認（rebuild・deploy・実機）である。見るものが無いか user が OK を出したら、Issue を閉じて PR を出し、マージを提案して user の OK でマージするまでが担当。リモートへは自分のブランチを push するだけで、main には push しない**。
+Execute the issue with the following steps. The issue file path is passed in $ARGUMENTS.
+**Premise: the AI implements and commits, gets the verdict of the verifier (`issue-verifier`), stops only when there is something for the user to look at, and fixes the findings in this session. The verifier confirms that the behavior is correct; what the user looks at is feel of use, departures from the agreement made at filing, and checks an agent cannot run (rebuild, deploy, real devices). If there is nothing to look at, or the user gives OK, the AI's job runs through closing the Issue, opening the PR, proposing the merge, and merging with the user's OK. To the remote, only push your own branch; do not push to main**.
 
-1. issueファイルを読む。frontmatter の `depends:` に挙がった id が worktree の `issues/done/` に無ければ、前提の Issue がまだマージされていないので、報告して止まる（`i` が先に弾くので通常は起きない）
-2. `git status` で、ブランチが `claude/{id}-{branch-slug}` かつワーキングツリーがクリーンなことを確認する（ブランチとworktreeは `i` が作成済み）。違えば報告して止まる
-3. 対象ファイルを読んで実装
-   - Issue の「対象」と「内容」から外れる作業に気づいたら、手を付ける前に AskUserQuestion で「新しい Issue にする / この Issue の中で直す / 見送る」を聞く。黙って直さず、黙って捨てない
-   - 「新しい Issue にする」なら、local-issue skill の書式（テンプレート・`id` の振り方）で `status: draft` の Issue を書き、本筋に戻る。置き場は worktree ではなく**元リポ（main のチェックアウト）の `issues/`** で、ステージもコミットもしない。main 側の Issue ファイルは untracked のまま `i` に拾われる前提で、worktree に置くと手順6の対象一致を崩し、worktree の削除で消える。`id` は書く直前に元リポの `issues/`（`done/` を含む）を見て決める。並行で走る別の Builder と番号がぶつからないようにするため
-   - 他の Issue ファイルの `status:` は変えない。この Issue は手順11で閉じる
-   - **画面に出る変更は、画面を先に見せる。** 画面を持たない Issue はこの箇条を飛ばす。使い心地で形が変わると、先に書いたテストと台帳が無駄になるため
-     1. 画面を動く形まで作る。テスト・台帳はまだ書かない。コミットもしない
-     2. 開発サーバーを立て、`screen-operator` にトップの URL と、Issue の確認に書かれた画面の道順を渡して操作させる。返ってきた「見えたもの」を Issue と突き合わせ、違えば直して流し直す。画面写真を自分で見て、崩れも直す
-     3. `crit-live <url>` で画面を開いて渡し、**使い心地を見てほしい**と頼んで止まる。示すのは、変わった画面と何が変わったかだけで、挙動や値の照合は頼まない。2 で確かめてある
-     4. 直しが返ったら直して 3 に戻る。見た目の直し（並べ方・文言・幅・色・余白）なら 2 を流し直さない。出す値・行・ボタンの有無まで変えたら、2 を流し直す。OK が出たら、テスト・台帳を書いて手順4へ進む
-4. issueの「確認」項目と、リポ CLAUDE.md の「静的チェック / 検証手段」に従い提出前確認を行う。コードを読んでcaller・importの整合性も確認する。実行系・デプロイ系コマンド（rebuild / deploy / 本番起動）は実行しない
-5. issueの保証節がリポの保証台帳 `docs/guarantees/` の記載に影響する場合（新保証・変更・廃止）、`docs/guarantees/README.md` の運用に従い、テストと同じPR内で該当するファイルの表（保証の文と対応テスト）を更新する。台帳の更新漏れは実装未完了として扱う
-6. 日本語の `.md` を書き換えたなら、共通ガイドの「日本語の文書はコミットの前に校正させる」に従って `jp-proofreader` に校正させる。そのあと `git add {変更したファイル}` し、`git diff --name-only --cached` がissueの「対象」フィールドと完全一致することを確認する（保証台帳を更新した場合はそれも対象に含まれていること）。不一致なら実装に戻る
-7. コミットする（保証台帳を更新した場合は同じコミットに含める）。メッセージ本文に報告を入れる（手順11で PR 本文の下敷きにする）。一時ファイルは作らず、heredoc で標準入力から渡して1コマンドに収めること:
+1. Read the issue file. If an id listed in the frontmatter `depends:` is not in the worktree's `issues/done/`, the prerequisite Issue is not merged yet, so report and stop (`i` rejects it first, so this normally does not happen)
+2. With `git status`, confirm that the branch is `claude/{id}-{branch-slug}` and the working tree is clean (`i` has already created the branch and worktree). If not, report and stop
+3. Read the target files and implement
+   - If you notice work outside the Issue's 「対象」 and 「内容」, before touching it ask with AskUserQuestion 「新しい Issue にする / この Issue の中で直す / 見送る」. Do not fix it silently, and do not drop it silently
+   - For 「新しい Issue にする」, write an Issue with `status: draft` in the format of the local-issue skill (template and how to assign `id`) and return to the main line. Put it not in the worktree but in **`issues/` of the original repo (the main checkout)**, and neither stage nor commit it. The Issue file on the main side is meant to stay untracked and be picked up by `i`; putting it in the worktree breaks the target match in step 6, and it vanishes when the worktree is deleted. Decide `id` right before writing, by looking at the original repo's `issues/` (including `done/`), so that the number does not collide with other Builders running in parallel
+   - Do not change `status:` in other Issue files. This Issue is closed in step 11
+   - **For changes that appear on screen, show the screen first.** Issues with no screen skip this bullet. The reason: if the shape changes because of feel of use, tests and ledger written earlier are wasted
+     1. Build the screen to a working state. Do not write tests or the ledger yet. Do not commit either
+     2. Start the dev server, give `screen-operator` the top URL and the screen route written in the Issue's 確認, and have it operate the screen. Check the returned 「見えたもの」 against the Issue; if they differ, fix and run it again. Look at the screenshots yourself and fix layout breakage too
+     3. Open the screen with `crit-live <url>`, hand it over, ask the user to **check the feel of use** (「使い心地を見てほしい」), and stop. Show only the screens that changed and what changed; do not ask the user to check behavior or values. Those were confirmed in 2
+     4. When fixes come back, fix and return to 3. For visual fixes (arrangement, wording, width, color, spacing), do not rerun 2. If the change reaches the values shown, the rows, or the presence of buttons, rerun 2. Once OK is given, write the tests and ledger and go on to step 4
+4. Do the pre-submission checks following the issue's 「確認」 items and 「静的チェック / 検証手段」 in the repo CLAUDE.md. Also read the code and confirm caller and import consistency. Do not run execution or deploy commands (rebuild / deploy / production start)
+5. If the issue's 保証 section affects what the repo's guarantee ledger `docs/guarantees/` states (new guarantee, change, removal), follow the operation in `docs/guarantees/README.md` and update the table (guarantee statement and corresponding test) of the relevant file in the same PR as the tests. A missed ledger update counts as unfinished implementation
+6. If you rewrote a Japanese `.md`, have `jp-proofreader` proofread it, following 「日本語の文書はコミットの前に校正させる」 in the common guide. Then `git add {changed files}` and confirm that `git diff --name-only --cached` matches the issue's 「対象」 field exactly (if the guarantee ledger was updated, it must be among the targets too). On mismatch, return to implementation
+7. Commit (include the guarantee ledger in the same commit if it was updated). Put the report in the message body (it is the draft of the PR body in step 11). Do not create a temp file; pass it on stdin with a heredoc and fit it in one command:
    ```
    git commit -F - <<'EOF'
    {type}: {タイトル}
@@ -38,27 +38,27 @@ disable-model-invocation: true
    {Agent側で完結しない確認（実行・デプロイ・目視）を、リポ CLAUDE.md の検証手順の雛形に従って記載。なければ省略}
    EOF
    ```
-8. 確認者（`issue-verifier`）に確かめさせる。渡すのは Issue ファイルのパスと worktree のパスだけで、何をどう作ったか・どこを見ればよいかは書かない。画面に出る Issue は、立てた画面のトップの URL も渡す。「否」があれば手順3に戻って直し、手順4〜7をやり直して確認者の判定を受け直す。「否」が無くなったら手順9へ進む
-9. 承認を求める項目を並べ、あれば push・PR 作成はせずに止まる。項目は次の3つで、該当が無ければ「なし」と書く
-   1. **確認者の判定。** 手順8の判定の表をそのまま示す。「判定できない」があれば、何が足りないかを添える
-   2. **起票時の合意から外れたこと。** 保証節に無い保証の追加・変更、確認の項目の読み替え、`対象` に無いファイルへの波及、確認者が挙げた範囲の外。根拠を添えて採るかを聞く
-   3. **人が見るもの。** Issue の `人が見るもの` のうち、エージェントが実行できない確認（rebuild・deploy・実機）。手順3で使い心地の OK を受けたあとに画面を変えたなら、変えた画面と変えたこと。rebuild・deploy・本番起動は user が行う
+8. Have the verifier (`issue-verifier`) check the work. Pass only the Issue file path and the worktree path; do not write what was built how, or where to look. For Issues that appear on screen, also pass the top URL of the started screen. If there is a 「否」, return to step 3 and fix, redo steps 4-7, and get the verifier's verdict again. Once there is no 「否」, go to step 9
+9. List the items that need approval, and if there are any, stop without pushing or creating a PR. The items are the following three; write 「なし」 for those that do not apply
+   1. **Verifier's verdict.** Show the verdict table from step 8 as is. If there is a 「判定できない」, add what is missing
+   2. **Departures from the agreement made at filing.** Guarantees added or changed that are not in the 保証 section, reinterpretation of 確認 items, spillover into files not in `対象`, anything the verifier raised as out of range. Give the grounds and ask whether to adopt it
+   3. **What a person looks at.** Of the Issue's `人が見るもの`, the checks an agent cannot run (rebuild, deploy, real devices). If you changed the screen after receiving OK on feel of use in step 3, the changed screen and what changed. rebuild, deploy and production start are done by the user
 
-   **3つとも「なし」で、確認者の判定がすべて「合」なら、止まらずに手順11へ進む。** 挙動の照合は user に頼まない。確認者が確かめてある。止まるときは以下を出力する:
+   **If all three are 「なし」 and every verifier verdict is 「合」, go on to step 11 without stopping.** Do not ask the user to check behavior. The verifier has confirmed it. When stopping, output the following:
    ✅ Committed on {branch}: {type}: {タイトル}
    Files: {`git diff --name-only main...HEAD`。差分は貼らない}
    Verifier: {項目1}
    Scope: {項目2}
    Verify: {項目3}
 
-   差分を見たいと言われたときだけ、crit で見せる。worktree で `crit stop`（`--all` は付けない）を実行して、前に開いたこのブランチのレビューを止めてから、`crit --base-branch main` を `run_in_background: true` で起動し、URL（`http://localhost:<port>`）を載せて「ブラウザでレビューし、終わったら Finish Review を押してください」と添える。user が Finish Review を押すまでブロックし、**先にレビューファイルを読んだり、user に何かを入力させたりしない**。完了したら stdout の指示に従い、指摘は手順10で直す。指摘の無い Finish Review は差分を見終えた合図であって、PR を出す明示ではない
-10. 直しを頼まれたら、Issue の範囲内なら追加コミットで直す（手順3のスコープ外の扱いは同じ）。画面の直しは手順3の「画面を先に見せる」の 4 と同じく扱う。直した範囲について手順4の確認をやり直し、手順8の確認者の判定を受け直して、手順9に戻る。直しで新しい Issue は起こさない
-   確認者の判定のあとに直したとき（「否」の直し、user の指摘の直し）は、新しい確認者を立てず、同じ確認者を `SendMessage` で再開する。渡すのは前回の判定のあとに足したコミットの範囲（`<前回の判定の HEAD>..HEAD`）だけで、何を直したかは書かない。セッションが変わって再開できないとき、または直しが Issue の対象の半分以上に触れたときは、新しい確認者で最初から確かめる
-11. 手順9で止まらなかったとき、または止まったあとに user が PR を出すよう明示したら、次の順で進める。止まったまま明示が無ければ進めない
-    1. Issue ファイルを同じ階層の `done/` へ `git mv` し、frontmatter の `status: open` を `status: close` に変える。`chore(issues): close {id}` でコミットする
+   Show the diff with crit only when asked to see it. In the worktree, run `crit stop` (without `--all`) to stop an earlier review of this branch, then start `crit --base-branch main` with `run_in_background: true`, and give the URL (`http://localhost:<port>`) with 「ブラウザでレビューし、終わったら Finish Review を押してください」. It blocks until the user presses Finish Review, so **do not read the review file first or make the user type anything**. When it completes, follow the instructions on stdout and fix the findings in step 10. A Finish Review with no findings signals that the diff has been looked over; it is not an explicit instruction to open the PR
+10. When asked for fixes, fix them with additional commits if they are within the Issue's scope (out-of-scope work is handled as in step 3). Screen fixes are handled the same way as 4 of "show the screen first" in step 3. Redo the step 4 checks for the fixed range, get the step 8 verifier verdict again, and return to step 9. Do not open new Issues for fixes
+   When you fix something after a verifier verdict (fixing a 「否」 or the user's findings), do not start a new verifier; resume the same one with `SendMessage`. Pass only the range of commits added since the last verdict (`<前回の判定の HEAD>..HEAD`); do not write what was fixed. If the session changed and it cannot be resumed, or the fix touched half or more of the Issue's targets, verify from scratch with a new verifier
+11. When step 9 did not stop you, or when after stopping the user explicitly says to open the PR, proceed in this order. If you are stopped and nothing explicit has been said, do not proceed
+    1. `git mv` the Issue file to `done/` at the same level and change `status: open` in the frontmatter to `status: close`. Commit with `chore(issues): close {id}`
     2. `git push -u origin {branch}`
-    3. PR を出す（base は main、題は手順7の実装のコミットの題）。本文はそのコミットの本文を下敷きにし、手順10の直しを反映した最終の状態に書き直す。最後に受けた確認者の判定の表を `## 確認者の判定` として載せる
-    4. `done/` のファイルの先頭に次の記録を足し、`chore(issues): record PR for {id}` でコミットして push する
+    3. Open the PR (base is main, the title is that of the implementation commit from step 7). Draft the body from that commit's body and rewrite it to the final state reflecting the step 10 fixes. Include the verdict table last received from the verifier as `## 確認者の判定`
+    4. Add the following record at the top of the file in `done/`, commit with `chore(issues): record PR for {id}` and push
        ```
        ## PR記録: {PR の題}
        issue: {id} ({ファイル名})
@@ -69,7 +69,7 @@ disable-model-invocation: true
        ---
 
        ```
-    5. PR の URL を載せてマージを提案し、止まる。user が OK を出したら `gh pr merge --squash` でマージする。必須チェックが終わっていないと拒まれるので、そのときは `--auto` を付けて予約し、予約したことを伝える。OK が無ければマージしない
-    6. 以下を出力して終える
+    5. Propose the merge with the PR URL and stop. When the user gives OK, merge with `gh pr merge --squash`. It is refused while required checks are unfinished; in that case add `--auto` to schedule it and say that it was scheduled. Without OK, do not merge
+    6. Finish by outputting the following
        ✅ PR: {PR の URL}（merged / auto-merge 予約 / 未マージ）
        Next: このセッションを閉じる（worktree は閉じたときに、ブランチは次の `i` で畳まれる。未マージなら `i` でマージ）

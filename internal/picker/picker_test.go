@@ -14,7 +14,7 @@ func TestLine(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local)
 	m := session.Meta{ID: "11111111-aaaa", Repo: "demo", Issue: "417", FirstPrompt: "fix\nthe  parser", Updated: now.Add(-time.Hour)}
 	cols := strings.Split(Line(m, now), "\t")
-	// タイトルを先頭に、@リポ #番号 と日は後ろに薄く出す
+	// Title first; @repo #number and day follow, dimmed
 	if len(cols) != 4 || cols[0] != "11111111-aaaa" || cols[1] != "fix the parser" ||
 		cols[2] != dim+"@demo #417"+reset || cols[3] != dim+"*1h"+reset {
 		t.Errorf("Line = %q", cols)
@@ -30,7 +30,7 @@ func TestLine(t *testing.T) {
 }
 
 func TestAgo(t *testing.T) {
-	// 深夜0時の直後。暦の日なら1時間前は昨日になる
+	// Just after midnight. By calendar days, 1 hour ago would be yesterday
 	now := time.Date(2026, 3, 10, 0, 30, 0, 0, time.Local)
 	cases := []struct {
 		t    time.Time
@@ -39,20 +39,20 @@ func TestAgo(t *testing.T) {
 		{now.Add(-30 * time.Second), "*now"},
 		{now.Add(-12 * time.Minute), "*12m"},
 		{now.Add(-59 * time.Minute), "*59m"},
-		// 日付をまたいでも、24時間以内は経過時間で出す
+		// Within 24 hours, show elapsed time even across dates
 		{now.Add(-time.Hour), "*1h"},
 		{now.Add(-3*time.Hour - 40*time.Minute), "*3h"},
 		{now.Add(-23*time.Hour - 59*time.Minute), "*23h"},
-		// 24時間ちょうどが日数との境目
+		// Exactly 24 hours is the boundary with days
 		{now.Add(-24 * time.Hour), "*1d"},
 		{now.Add(-47 * time.Hour), "*1d"},
 		{now.Add(-3*24*time.Hour - time.Hour), "*3d"},
 		{now.Add(-9*24*time.Hour - 23*time.Hour), "*9d"},
-		// 10日より前は * を付けず週で出す。*1d が *10d 以降に当たらないように
+		// 10 days and older show weeks without *, so *1d does not match *10d and later
 		{now.Add(-10 * 24 * time.Hour), "1w"},
 		{now.Add(-14 * 24 * time.Hour), "2w"},
 		{now.Add(-63 * 24 * time.Hour), "9w"},
-		// 時計のずれで未来の時刻が来ても *now にする
+		// A future time from clock skew also shows *now
 		{now.Add(time.Hour), "*now"},
 	}
 	for _, c := range cases {
@@ -74,9 +74,9 @@ func TestResumeDir(t *testing.T) {
 	}
 	cases := []struct{ cwd, want string }{
 		{repo, repo},
-		// 相手の端末にしか無い worktree は、手元にある祖先で開く
+		// A worktree only on the other device opens in a local ancestor
 		{filepath.Join(repo, ".claude", "worktrees", "fix"), repo},
-		// 祖先がホームより上にしか無ければホームで開く
+		// If the only ancestor is above home, open in home
 		{filepath.Join(tmp, "home", "bob", "src"), home},
 		{filepath.Join(home, "gone"), home},
 		{home, home},

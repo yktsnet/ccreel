@@ -1,24 +1,24 @@
-# ドメイン
+# Domain
 
-ccreel が扱うものの名前と境界。
+Names and boundaries of the things ccreel handles.
 
-- **セッション**：`projects/<プロジェクト名>/<uuid>.jsonl` の1本。追記しかされず、1本は1台の端末でしか書かれない。
-  UUID がセッションの同一性で、プロジェクト名は置き場にすぎない。途中で worktree などへ移ると、
-  同じ UUID が複数のプロジェクトに分かれることがある。そのときは更新の新しい方を使う
-- **付属物**：`<uuid>/` 配下の `subagents/`・`tool-results/`・`workflows/`。サブエージェントの中のやり取りや、
-  退避した大きなツール出力などが入る。resume には要らない。ハブへは運ばず、一覧にも出さない
-- **config dir**：`~/.claude`・`~/.claude-work` のように `CLAUDE_CONFIG_DIR` で切り替わる置き場。
-  ハブでは config dir ごとに分けて持つ。picker の一覧は `CCREEL_CONFIG_DIRS` の config dir をまとめて出し、
-  resume はセッションのある config dir で開く
-- **プロジェクト名**：起動した cwd の `/` を `-` に置き換えた名前。端末ごとにホームのパスが違う
-  （`-Users-<user>` と `-home-<user>`）ので、ハブではホームの部分を `~` に置き換えて持つ（`-home-<user>-src-x` → `~-src-x`）
-- **ハブ**：各端末が push し pull する VPS 上の置き場。`~` に置き換えたプロジェクト名の下に、UUID ごとに1本だけ持つ。
-  ハブに置く jsonl は、`"cwd"` の先頭のホームも `~` に置き換えてあるので、どの端末から push しても同じセッションは同じバイト列になる。
-  更新から40日を過ぎたものは消す
-- **手元の写し**：pull は直近30日（Claude Code の保持期間）に更新されたものだけを手元の config dir へ運ぶ。
-  それより古いものはハブにだけある
-- **処理の流れ**：`push → ハブ → pull（パスの書き換え） → 読み出しの中核 → fzf の画面 / JSON 出力`
-  - push: 手元の config dir からハブへ。ファイル単位で新しい方を残す
-  - pull: ハブから手元の config dir へ。プロジェクト名と jsonl 内の `"cwd"` の先頭の `~` を手元のホームへ戻す
-  - resume: 記録された cwd が手元に無ければ、手元にある祖先のディレクトリで開く。jsonl の中身は書き換えない
-  - 読み出しの中核: jsonl を読み、一覧・検索・本文・目次を返す。画面と JSON はここだけを通す
+- **Session**: one `projects/<project name>/<uuid>.jsonl`. Append-only, and each is written on only one device.
+  The UUID is the session's identity; the project name is just where it sits. Moving to a worktree or the like midway can
+  split the same UUID across several projects. Then use the most recently updated one
+- **Attachments**: `subagents/`, `tool-results/` and `workflows/` under `<uuid>/`. They hold the exchanges inside subagents,
+  offloaded large tool output and so on. resume does not need them. They are not carried to the hub or listed
+- **config dir**: a location switched by `CLAUDE_CONFIG_DIR`, such as `~/.claude` or `~/.claude-work`.
+  The hub keeps them separate per config dir. The picker's list combines the config dirs in `CCREEL_CONFIG_DIRS`,
+  and resume opens with the config dir that holds the session
+- **Project name**: the launch cwd with `/` replaced by `-`. Home paths differ per device
+  (`-Users-<user>` and `-home-<user>`), so the hub stores the home part replaced with `~` (`-home-<user>-src-x` → `~-src-x`)
+- **Hub**: a location on a VPS that each device pushes to and pulls from. Under the project name with `~`, it keeps only one per UUID.
+  The jsonl on the hub also has the leading home of `"cwd"` replaced with `~`, so the same session is the same bytes whichever device pushes it.
+  Those more than 40 days past their last update are deleted
+- **Local copy**: pull carries to the local config dir only those updated in the last 30 days (Claude Code's retention period).
+  Older ones exist only on the hub
+- **Processing flow**: `push → hub → pull (path rewriting) → read core → fzf screen / JSON output`
+  - push: local config dir to hub. Keeps the newer one per file
+  - pull: hub to local config dir. Restores the leading `~` of project names and of `"cwd"` in jsonl to the local home
+  - resume: if the recorded cwd is absent locally, open in a local ancestor directory. The jsonl content is not rewritten
+  - read core: reads jsonl and returns the list, search, body and outline. The screen and JSON go only through here

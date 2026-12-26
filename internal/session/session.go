@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Meta は一覧の1行に要る情報。本文は持たない。
+// Meta is what one list row needs. It holds no body.
 type Meta struct {
 	ID          string    `json:"id"`
 	Path        string    `json:"path"`
@@ -32,14 +32,14 @@ type Meta struct {
 	Prompts     int       `json:"prompts"`
 	Started     time.Time `json:"started"`
 	Updated     time.Time `json:"updated"`
-	// claude -p で動かしたセッション。人が会話したものではないので一覧に出さない
+	// A session run with claude -p. Not a human conversation, so not listed
 	Headless bool `json:"-"`
-	// ScanAllTerms に渡した語ごとの、語を含む発言と文章の応答の数。ツールの入出力は数えない
+	// per word passed to ScanAllTerms, the number of prompts and text responses containing it. Tool input/output is not counted
 	Hits map[string]int `json:"-"`
 }
 
-// Discover は projects 直下のセッションと、Antigravity の brain 配下の transcript を返す。
-// <uuid>/subagents などの付属物は一覧に出さない。
+// Discover returns the sessions directly under projects and the transcripts under Antigravity's brain.
+// Attachments such as <uuid>/subagents are not listed.
 func Discover(configDir string) ([]string, error) {
 	claude, err := filepath.Glob(filepath.Join(configDir, "projects", "*", "*.jsonl"))
 	if err != nil {
@@ -52,11 +52,11 @@ func Discover(configDir string) ([]string, error) {
 	return append(claude, agy...), nil
 }
 
-// ErrNotFound は、ID に当たるセッションが無いとき。
+// ErrNotFound means no session matches the ID.
 var ErrNotFound = errors.New("no session matches")
 
-// Find は UUID の先頭の数文字からセッションを引く。候補が複数なら誤って開かないよう失敗させる。
-// 同じ UUID が複数のプロジェクトにあるのは、途中で別のリポへ移ったセッションで、更新の新しい方を返す。
+// Find looks up a session by the leading characters of its UUID. Fails on several candidates to avoid opening the wrong one.
+// The same UUID in several projects is a session that moved to another repo midway; return the most recently updated.
 func Find(configDir, prefix string) (string, error) {
 	if prefix == "" || strings.Trim(prefix, "0123456789abcdef-") != "" {
 		return "", fmt.Errorf("invalid session id %q", prefix)
@@ -85,7 +85,7 @@ func Find(configDir, prefix string) (string, error) {
 	return newest(paths), nil
 }
 
-// ID はセッションファイルのパスから UUID を取り出す。
+// ID extracts the UUID from a session file path.
 func ID(path string) string {
 	if isAgyTranscript(path) {
 		return agySessionID(path)
@@ -125,7 +125,7 @@ type message struct {
 	Content json.RawMessage `json:"content"`
 }
 
-// 本文の読み出しに関係ない行（API の生データなど）は数 MB になるので、decode の前に型で振り分ける。
+// Lines irrelevant to reading the body (raw API data etc.) reach several MB, so dispatch by type before decoding.
 var wanted = [][]byte{
 	[]byte(`"type":"user"`),
 	[]byte(`"type":"assistant"`),
@@ -142,12 +142,12 @@ func relevant(line []byte) bool {
 	return false
 }
 
-// Scan はセッション1本を読み、一覧用の情報を組み立てる。
+// Scan reads one session and assembles the list information.
 func Scan(path string) (Meta, error) {
 	return scan(path, nil)
 }
 
-// scan は terms があれば、同じ読み出しの中で Meta.Hits を数える。数えるために読み直すと find が遅くなる
+// With terms, scan counts Meta.Hits during the same read. Rereading just to count would slow down find
 func scan(path string, terms []string) (Meta, error) {
 	if isAgyTranscript(path) {
 		return scanAgy(path, terms, nil)
@@ -203,7 +203,7 @@ func scan(path string, terms []string) (Meta, error) {
 		if r.GitBranch != "" {
 			m.Branch = r.GitBranch
 		}
-		// PR を出して worktree を消すと最後は main に戻るので、途中で現れた番号を残す
+		// Removing the worktree after a PR ends on main, so keep a number that appeared midway
 		if m.Branch != branch || m.CWD != cwd {
 			branch, cwd = m.Branch, m.CWD
 			if n := issueNumber(branch, cwd); n != "" {
@@ -212,7 +212,7 @@ func scan(path string, terms []string) (Meta, error) {
 		}
 		switch r.Type {
 		case "ai-title":
-			// 会話が進むと付け直されるので、最後のものを使う
+			// Retitled as the conversation goes, so use the last one
 			m.Title = r.AITitle
 		case "custom-title":
 			custom = r.CustomTitle
@@ -227,7 +227,7 @@ func scan(path string, terms []string) (Meta, error) {
 				}
 			}
 		case "assistant":
-			// ReadTurns と同じく、最初の発言より前の応答とサブエージェント側の応答は数えない
+			// As in ReadTurns, responses before the first prompt and subagent-side responses are not counted
 			if counting && m.Prompts > 0 && !r.IsSidechain {
 				for _, b := range contentBlocks(r.Message) {
 					if b.Type == "text" {
@@ -245,7 +245,7 @@ func scan(path string, terms []string) (Meta, error) {
 			m.Updated = fi.ModTime()
 		}
 	}
-	// /rename で付けた名前は、そのあとに付く ai-title より優先する
+	// A name set with /rename takes precedence over ai-titles added after it
 	if custom != "" {
 		m.Title = custom
 	}
@@ -272,7 +272,7 @@ func eachRecord(r io.Reader, fn func(record)) error {
 	}
 }
 
-// promptText は人が打った発言だけを取り出す。tool_result・isMeta・サブエージェント側の発言は除く。
+// promptText extracts only prompts typed by a person, excluding tool_result, isMeta and subagent-side ones.
 func promptText(r record) (string, bool) {
 	if r.IsMeta || r.IsSidechain || len(r.Message) == 0 {
 		return "", false
@@ -290,7 +290,7 @@ func promptText(r record) (string, bool) {
 		if json.Unmarshal(msg.Content, &blocks) != nil {
 			return "", false
 		}
-		// 画像を添えた発言は image ブロックと text ブロックが並ぶ。tool_result を含むものだけが発言でない
+		// A prompt with an image has image and text blocks side by side. Only one containing tool_result is not a prompt
 		for _, b := range blocks {
 			switch b.Type {
 			case "text":
@@ -309,18 +309,18 @@ func promptText(r record) (string, bool) {
 	return text, text != ""
 }
 
-// 人の発言と同じ形で記録されるが、人が打ったものではない
+// Recorded in the same shape as a person's prompt, but not typed by a person
 var notPrompts = []string{
-	// compact のあとに自動で入る要約
+	// summary inserted automatically after compact
 	"This session is being continued from a previous conversation",
-	// 応答を止めたときの印。`[Request interrupted by user for tool use]` もある
+	// marker left when a response is stopped. `[Request interrupted by user for tool use]` also exists
 	"[Request interrupted by user",
 }
 
-// スラッシュコマンドは <command-name> と <command-args> のタグで記録されるので、打った形に戻す。
-// <local-command-stdout> などコマンドの出力は発言ではないので落とす。
+// Slash commands are recorded with <command-name> and <command-args> tags, so restore the typed form.
+// Command output such as <local-command-stdout> is not a prompt, so drop it.
 func commandText(s string) string {
-	// 貼り付けた文章はタグで包まれるが、人の発言である
+	// Pasted text is wrapped in tags but is a person's prompt
 	if !strings.HasPrefix(s, "<") || strings.HasPrefix(s, "<pasted_content") {
 		return s
 	}
@@ -347,10 +347,10 @@ func between(s, open, close string) string {
 	return strings.TrimSpace(s[:j])
 }
 
-// worktree の中で起動したセッションも、元のリポの名前で一覧に出す。worktree の置き場は、
-// リポの中の .claude/worktrees/<名前> と、リポの隣の <リポ>.wt/<名前> の2つの形を扱う。
-// cwd が置き場そのもの（.../.claude/worktrees や .../<リポ>.wt）のこともある。相手の端末にしか無い worktree を
-// 手元にある祖先へ書き換えた記録がこの形になる。
+// Sessions started inside a worktree are listed under the original repo's name. Two worktree layouts are handled:
+// .claude/worktrees/<name> inside the repo, and <repo>.wt/<name> next to the repo.
+// cwd can also be the holding directory itself (.../.claude/worktrees or .../<repo>.wt): records where a worktree
+// only on the other device was rewritten to a local ancestor take this form.
 func repoName(cwd string) string {
 	if cwd == "" {
 		return ""
@@ -367,8 +367,8 @@ func repoName(cwd string) string {
 
 const siblingSuffix = ".wt"
 
-// siblingWorktree は cwd が <リポ>.wt か <リポ>.wt/<名前>（その下も含む）にあるとき、
-// <リポ>.wt のパスと worktree の名前を返す。
+// siblingWorktree, when cwd is <repo>.wt or <repo>.wt/<name> (or below), returns
+// the <repo>.wt path and the worktree name.
 func siblingWorktree(cwd string) (dir, name string, ok bool) {
 	parts := strings.Split(filepath.Clean(cwd), "/")
 	for i, p := range parts {
@@ -382,7 +382,7 @@ func siblingWorktree(cwd string) (dir, name string, ok bool) {
 	return "", "", false
 }
 
-// ハブの jsonl は cwd の先頭のホームを "~" にして持つ。ハブを直に読むときも、pull した写しと同じ cwd にする
+// Hub jsonl stores the leading home of cwd as "~". Reading the hub directly gives the same cwd as a pulled copy
 func expandHome(cwd string) string {
 	if cwd != "~" && !strings.HasPrefix(cwd, "~/") {
 		return cwd
@@ -394,8 +394,8 @@ func expandHome(cwd string) string {
 	return strings.TrimRight(home, "/") + cwd[1:]
 }
 
-// リポは起動した場所で決める。途中で別のリポへ cd しても、会話の主題は起動したリポにある。
-// ホームで起動してからリポへ移ったときは、ホームでは何も分からないので最後の場所を使う。
+// The repo is decided by where it started. Even after cd to another repo, the conversation's subject is in the starting one.
+// When started in home and then moved into a repo, home tells nothing, so use the last location.
 func repoCWD(first, last string) string {
 	home, _ := os.UserHomeDir()
 	if first == "" || (home != "" && filepath.Clean(first) == filepath.Clean(home)) {
@@ -404,8 +404,8 @@ func repoCWD(first, last string) string {
 	return first
 }
 
-// Issue 番号は、task/417-s3-journal-store のようなブランチ名か、worktree の名前の先頭の数字から取る。
-// 数字の直後が "-<英字>" のときだけ番号とみなし、day/2026-10-08 のような日付は拾わない。
+// The Issue number comes from a branch name like task/417-s3-journal-store, or the leading digits of the worktree name.
+// Digits count as a number only when directly followed by "-<letter>", so dates like day/2026-10-08 are not picked up.
 var issueRe = regexp.MustCompile(`(?:^|/)([0-9]+)-[A-Za-z]`)
 
 func issueNumber(branch, cwd string) string {
@@ -425,13 +425,13 @@ func issueNumber(branch, cwd string) string {
 	return ""
 }
 
-// ScanAll は並列に読み、新しい順に返す。読めなかったファイルと、人の発言が無いセッションは飛ばす。
-// 同じ UUID が複数のプロジェクトにあれば、更新の新しい方だけを残す。
+// ScanAll reads in parallel and returns newest first. Unreadable files and sessions without a person's prompt are skipped.
+// When the same UUID is in several projects, only the most recently updated is kept.
 func ScanAll(paths []string) []Meta {
 	return ScanAllTerms(paths, nil)
 }
 
-// ScanAllTerms は ScanAll と同じ一覧を返し、各行の Hits に語ごとの当たり数を入れる。
+// ScanAllTerms returns the same list as ScanAll, with per-word hit counts in each row's Hits.
 func ScanAllTerms(paths []string, terms []string) []Meta {
 	var metas []Meta
 	for _, m := range scanEach(paths, terms) {
@@ -442,9 +442,9 @@ func ScanAllTerms(paths []string, terms []string) []Meta {
 	return finish(metas)
 }
 
-// scanEach は paths と同じ並びで結果を返す。読めなかったファイルは nil にする
+// scanEach returns results in the same order as paths. Unreadable files become nil
 func scanEach(paths []string, terms []string) []*Meta {
-	// Antigravity の会話は1本ごとに sqlite3 を呼ばず、ルートごとにまとめて1回だけ読む
+	// Antigravity conversations are read once per root together, not one sqlite3 call each
 	agyByRoot := map[string]map[string]agySummary{}
 	for _, p := range paths {
 		if isAgyTranscript(p) {
@@ -481,8 +481,8 @@ func scanEach(paths []string, terms []string) []*Meta {
 	return out
 }
 
-// finish は人の発言が無いセッションと claude -p のセッションを外し、新しい順に並べる。
-// 同じ UUID が複数のプロジェクトにあれば、更新の新しい方だけを残す。
+// finish drops sessions without a person's prompt and claude -p sessions, and sorts newest first.
+// When the same UUID is in several projects, only the most recently updated is kept.
 func finish(all []Meta) []Meta {
 	metas := all[:0]
 	for _, m := range all {

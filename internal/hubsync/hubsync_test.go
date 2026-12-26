@@ -73,7 +73,7 @@ func TestPushThenPullAcrossMachines(t *testing.T) {
 
 	mac.write(t, "-Users-alice-src-demo/"+idA+".jsonl", `{"cwd":"/Users/alice/src/demo"}`+"\n", now)
 	mac.write(t, "-Users-alice-src-demo/"+idA+"/subagents/agent-1.jsonl", `{"cwd":"/Users/alice/src/demo"}`+"\n", now)
-	// セッションの本体以外（付属物・memory/）は運ばない
+	// Nothing but the session's main file (attachments, memory/) is carried
 	mac.write(t, "-Users-alice-src-demo/memory/note.md", "x", now)
 
 	if _, err := Push(mac.opt); err != nil {
@@ -104,12 +104,12 @@ func TestPushThenPullAcrossMachines(t *testing.T) {
 		t.Errorf("mtime = %v, want %v (kept from the source)", fi.ModTime(), now)
 	}
 
-	// 変わったものが無ければ、ハブから何も取らない
+	// With no changes, nothing is fetched from the hub
 	if st, err := Pull(linux.opt); err != nil || st.Fetched != 0 {
 		t.Errorf("second pull: %+v, %v", st, err)
 	}
 
-	// pull したものを push し直しても、ハブの中身も日時も変わらない
+	// Pushing back what was pulled changes neither the hub's content nor mtimes
 	before, _ := os.Stat(onHub)
 	if _, err := Push(linux.opt); err != nil {
 		t.Fatal(err)
@@ -131,10 +131,10 @@ func TestNewerSideWins(t *testing.T) {
 	if _, err := Pull(linux.opt); err != nil {
 		t.Fatal(err)
 	}
-	// linux で resume して追記した
+	// resumed and appended on linux
 	local := linux.write(t, "-home-alice-src-demo/"+idA+".jsonl",
 		`{"cwd":"/home/alice/src/demo","n":1}`+"\n"+`{"cwd":"/home/alice/src/demo","n":2}`+"\n", t0.Add(time.Hour))
-	// 古い側の pull は手元の新しい方を上書きしない
+	// A pull on the older side does not overwrite the newer local one
 	if _, err := Pull(linux.opt); err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +163,9 @@ func TestPullWindowAndPrune(t *testing.T) {
 	hubDir := filepath.Join(hubRoot, ".claude", "projects", "~-src-demo")
 
 	mac.write(t, "-Users-alice-src-demo/"+idA+".jsonl", `{}`+"\n", now.Add(-35*24*time.Hour))
-	// 40日を過ぎた手元のものは送らない（送ってもハブで消え、毎日送り直すことになる）
+	// Local ones past 40 days are not sent (they would be deleted on the hub and resent every day)
 	mac.write(t, "-Users-alice-src-demo/"+idOld+".jsonl", `{}`+"\n", now.Add(-45*24*time.Hour))
-	// ハブにある40日を過ぎたものは消える
+	// Ones past 40 days on the hub are deleted
 	stale := filepath.Join(hubRoot, ".claude", "projects", "~-src-other", idOld+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(stale), 0o755); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestPullWindowAndPrune(t *testing.T) {
 	}
 	old := now.Add(-45 * 24 * time.Hour)
 	os.Chtimes(stale, old, old)
-	// mirror にある40日を過ぎたものも消える
+	// Ones past 40 days in mirror are deleted too
 	staleMirror := filepath.Join(mac.opt.Mirror, "projects", "~-src-other", idOld+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(staleMirror), 0o755); err != nil {
 		t.Fatal(err)
@@ -208,7 +208,7 @@ func TestPullWindowAndPrune(t *testing.T) {
 		t.Error("45-day-old session in the mirror was not pruned")
 	}
 
-	// 30日より古いものは pull しない
+	// Ones older than 30 days are not pulled
 	if _, err := Pull(linux.opt); err != nil {
 		t.Fatal(err)
 	}
@@ -227,14 +227,14 @@ func TestPushOnlyWhenChanged(t *testing.T) {
 		t.Fatalf("first push: %+v, %v", st, err)
 	}
 
-	// 変わったものが無ければハブにつながない。つなげば届かない宛先で失敗する
+	// With no changes the hub is not contacted. Contacting it would fail on the unreachable destination
 	good := mac.opt.Hub
 	mac.opt.Hub = Hub{Host: "ccreel-test.invalid", Root: "hub"}
 	if st, err := Push(mac.opt); err != nil || st.Sent {
 		t.Fatalf("unchanged push: %+v, %v", st, err)
 	}
 
-	// 送れなかった変更は、次の回に変わったものが無くても送り直す
+	// A change that could not be sent is resent next time even with no new changes
 	os.WriteFile(p, []byte(`{"n":1}`+"\n"+`{"n":2}`+"\n"), 0o644)
 	os.Chtimes(p, now.Add(time.Minute), now.Add(time.Minute))
 	if _, err := Push(mac.opt); err == nil {
@@ -245,7 +245,7 @@ func TestPushOnlyWhenChanged(t *testing.T) {
 	if err != nil || st.Staged != 0 || !st.Sent {
 		t.Fatalf("retry push: %+v, %v", st, err)
 	}
-	// 古いものを消すのは1日に1回
+	// Old ones are deleted once a day
 	if st.Pruned {
 		t.Error("pruned twice within a day")
 	}

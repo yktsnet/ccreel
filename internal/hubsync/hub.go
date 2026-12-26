@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// Hub は rsync の宛先。"host:path" なら ssh の先、それ以外は手元のディレクトリとして扱う。
-// 手元のディレクトリはテストと、ネットワーク越しのファイルシステムをハブにする場合に使う。
+// Hub is the rsync destination. "host:path" is over ssh; anything else is a local directory.
+// Local directories are used by tests and when a network filesystem serves as the hub.
 type Hub struct {
 	Host string
 	Root string
@@ -20,7 +20,7 @@ func ParseHub(spec string) (Hub, error) {
 	if spec == "" {
 		return Hub{}, fmt.Errorf("hub is not set (use --hub or CCREEL_HUB)")
 	}
-	// rsync と同じく、最初の / より前に : があれば host:path とみなす
+	// As rsync does, treat it as host:path if a : comes before the first /
 	if i := strings.Index(spec, ":"); i > 0 && !strings.Contains(spec[:i], "/") {
 		root := spec[i+1:]
 		if root == "" {
@@ -38,7 +38,7 @@ func (h Hub) String() string {
 	return h.Host + ":" + h.Root
 }
 
-// rsyncPath は rsync の引数に渡す形。
+// rsyncPath is the form passed as an rsync argument.
 func (h Hub) rsyncPath(rel string) string {
 	p := strings.TrimRight(h.Root, "/") + "/" + rel
 	if h.Host == "" {
@@ -47,13 +47,13 @@ func (h Hub) rsyncPath(rel string) string {
 	return h.Host + ":" + p
 }
 
-// projects は config dir ごとの projects ディレクトリ（Root からの相対）。
+// projects is the projects directory per config dir (relative to Root).
 func projectsRel(configName string) string {
 	return configName + "/projects/"
 }
 
-// sh はハブの側で POSIX sh のスクリプトを走らせる。手元のハブでも ssh の先でも同じスクリプトを使い、
-// テストで通したものがそのまま het などで動くようにする。
+// sh runs a POSIX sh script on the hub side. The same script runs for local and ssh hubs,
+// so what passed the tests works as is on a real remote hub.
 func (h Hub) sh(script string, stdin io.Reader) ([]byte, error) {
 	var cmd *exec.Cmd
 	if h.Host == "" {
@@ -71,7 +71,7 @@ func (h Hub) sh(script string, stdin io.Reader) ([]byte, error) {
 	return out, nil
 }
 
-// quote は sh の単一引用符で囲む。
+// quote wraps in sh single quotes.
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
@@ -80,8 +80,8 @@ func (h Hub) dir(configName string) string {
 	return quote(strings.TrimRight(h.Root, "/") + "/" + projectsRel(configName))
 }
 
-// destArgs は push の rsync が宛先のディレクトリを作るための引数。ssh の先では、受け手の rsync を
-// 起動する前に mkdir を走らせる。mkdir のために ssh を1回余分につながないため。
+// destArgs are the args that let push's rsync create the destination directory. Over ssh, mkdir runs
+// before starting the receiving rsync, to avoid an extra ssh connection just for mkdir.
 func (h Hub) destArgs(configName string) ([]string, error) {
 	if h.Host == "" {
 		return nil, os.MkdirAll(strings.TrimRight(h.Root, "/")+"/"+projectsRel(configName), 0o755)
@@ -89,15 +89,15 @@ func (h Hub) destArgs(configName string) ([]string, error) {
 	return []string{"--rsync-path", "mkdir -p " + h.dir(configName) + " && rsync"}, nil
 }
 
-// remoteFile はハブにあるセッション1本。Path は projects からの相対パス。
+// remoteFile is one session on the hub. Path is relative to projects.
 type remoteFile struct {
 	Path  string
-	MTime int64 // Unix 秒
+	MTime int64 // Unix seconds
 }
 
-// listRecent は、更新から days 日以内のセッションを、更新日時を添えて返す。
-// pull は手元の写しと比べて新しいものだけを rsync するので、普段は ssh 1回で終わる。
-// stat の書式は GNU と BSD で違うので、GNU の形で失敗したら BSD の形で取り直す。
+// listRecent returns sessions updated within days days, with their mtimes.
+// pull rsyncs only those newer than the local mirror, so it normally takes a single ssh.
+// The stat format differs between GNU and BSD, so if the GNU form fails, retry with the BSD form.
 func (h Hub) listRecent(configName string, days int) ([]remoteFile, error) {
 	find := fmt.Sprintf(`find . -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mtime -%d`, days)
 	script := fmt.Sprintf(`cd %s 2>/dev/null || exit 0
@@ -121,7 +121,7 @@ func (h Hub) listRecent(configName string, days int) ([]remoteFile, error) {
 	return list, nil
 }
 
-// prune は、更新から days 日を過ぎたセッションを消す。
+// prune deletes sessions last updated more than days days ago.
 func (h Hub) prune(configName string, days int) error {
 	script := fmt.Sprintf(`cd %s 2>/dev/null || exit 0
 find . -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mtime +%d -exec rm -f {} +
@@ -130,8 +130,8 @@ find . -mindepth 1 -maxdepth 1 -type d -empty -exec rmdir {} +`, h.dir(configNam
 	return err
 }
 
-// sshOpts は ~/.ssh/config の多重化を使わず、応答の止まった接続を切る。ConnectTimeout は新しくつなぐときにしか
-// 適用されないので、固まった ControlMaster を通すと pull がいつまでも返らず、pick が fzf を開けない。
+// sshOpts bypasses ~/.ssh/config multiplexing and drops unresponsive connections. ConnectTimeout applies only to new
+// connections, so going through a stuck ControlMaster would leave pull hanging and pick unable to open fzf.
 var sshOpts = []string{
 	"-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "-o", "ControlPath=none",
 	"-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
@@ -140,7 +140,7 @@ var sshOpts = []string{
 func rsyncArgs(h Hub) []string {
 	args := []string{"-a", "--update"}
 	if h.Host != "" {
-		// --timeout は転送が止まったときだけ切る。初回の大きな転送は時間がかかっても切らない
+		// --timeout cuts only a stalled transfer. A large first transfer is not cut however long it takes
 		args = append(args, "--timeout=30", "-e", "ssh "+strings.Join(sshOpts, " "))
 	}
 	return args

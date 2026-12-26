@@ -11,17 +11,17 @@
         pname = "ccreel";
         version = "0.1.0";
         src = ./.;
-        # 依存は標準ライブラリだけなので vendor するものが無い
+        # Only the standard library is used, so there is nothing to vendor
         vendorHash = null;
         subPackages = [ "cmd/ccreel" ];
         nativeBuildInputs = [ pkgs.makeWrapper ];
-        # 外部コマンドとして呼ぶもの。タイマーから起動されると PATH が細いので補う。
-        # 利用者の PATH にあるものを優先するため後ろに足す
+        # Tools called as external commands. PATH is sparse when started by a timer, so supply them.
+        # Appended at the end so the user's PATH takes precedence
         postInstall = ''
           wrapProgram $out/bin/ccreel --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.fzf pkgs.ripgrep pkgs.rsync pkgs.openssh pkgs.sqlite ]}
           install -Dm644 skills/ccreel/SKILL.md $out/share/ccreel/skills/ccreel/SKILL.md
         '';
-        # テストは rsync と sh で一時ディレクトリのハブを動かすので、サンドボックスの外（CI）で回す
+        # Tests drive a temp-directory hub with rsync and sh, so run them outside the sandbox (CI)
         doCheck = false;
       };
     in

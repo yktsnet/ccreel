@@ -75,7 +75,7 @@ func TestPromptTextSkipsCompactSummary(t *testing.T) {
 func TestPromptTextShapes(t *testing.T) {
 	cases := []struct {
 		name, content string
-		want          string // 空なら発言でない
+		want          string // empty means not a prompt
 	}{
 		{"image", `[{"type":"image","source":{"type":"base64","data":"AAAA"}},{"type":"text","text":"[Image #1] this button is off"}]`, "[Image #1] this button is off"},
 		{"pasted", `"<pasted_content id=\"x\">log line</pasted_content>\nwhy does this fail"`, "<pasted_content id=\"x\">log line</pasted_content>\nwhy does this fail"},

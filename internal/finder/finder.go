@@ -1,12 +1,12 @@
-// Package finder は、言葉からセッションを探して順位を付ける。人の picker と、Claude が skill から呼ぶ find の
-// 両方がここを通る。
+// Package finder searches for sessions from a query and ranks them. Both the human picker and the find
+// that Claude calls from the skill go through here.
 //
-// 分岐は LLM に判断させず、ここで決め打ちにする。
+// Branching is hardcoded here rather than left to the LLM's judgment.
 //
-//	parse  言葉を @リポ・#番号・語に分ける
-//	collect 全部の config dir から、番号・タイトル・本文のどれかに当たるセッションを rg で集める
-//	score  Issue 番号の一致 > タイトルの一致 > 本文の一致、に同じリポと新しさを足して点を付ける
-//	decide 1位が2位より十分に上なら決まり、そうでなければ候補を並べて聞く
+//	parse  splits the query into @repo, #number and words
+//	collect gathers with rg, from all config dirs, sessions matching the number, title or body
+//	score  scores Issue number match > title match > body match, plus same repo and recency
+//	decide decides if first is well above second, otherwise lists the candidates and asks
 package finder
 
 import (
@@ -26,7 +26,7 @@ import (
 	"github.com/yktsnet/ccreel/internal/session"
 )
 
-// Query は言葉を役割ごとに分けたもの。
+// Query is the query split by role.
 type Query struct {
 	Terms []string `json:"terms,omitempty"`
 	Issue string   `json:"issue,omitempty"`
@@ -35,8 +35,8 @@ type Query struct {
 
 var numberRe = regexp.MustCompile(`^#?([0-9]+)$`)
 
-// ParseQuery は @リポ をリポの指定、#123 か 123 を Issue 番号として読む。番号は main の上で
-// 「PR #951」と話した会話にも当たるよう、本文の語としても残す。
+// ParseQuery reads @repo as the repo, and #123 or 123 as an Issue number. The number is also kept as a body word
+// so that it matches conversations on main that mentioned "PR #951".
 func ParseQuery(words []string) Query {
 	var q Query
 	for _, w := range words {
@@ -57,14 +57,14 @@ func ParseQuery(words []string) Query {
 }
 
 type Options struct {
-	ConfigDirs  []string // 探す config dir。先頭が既定のもの。同じ会話は先にある方を使う
-	CurrentRepo string   // 呼ばれたリポ。同じリポの会話に点を足す
-	Exclude     string   // 外すセッション（いま話しているもの）
+	ConfigDirs  []string // config dirs to search. The first is the default. The first copy of a conversation wins
+	CurrentRepo string   // the caller's repo. Conversations in the same repo get extra points
+	Exclude     string   // session to exclude (the one being talked in)
 	Limit       int
 	Now         time.Time
 }
 
-// Candidate は順位の付いたセッション1本。Reasons は点の内訳で、人と Claude が当たった理由を読むために出す。
+// Candidate is one ranked session. Reasons is the score breakdown, so people and Claude can read why it matched.
 type Candidate struct {
 	session.Meta
 	ConfigDir string   `json:"config_dir"`
@@ -86,22 +86,22 @@ const (
 	sameRepoScore = 10
 	recencyMax    = 5
 	recencyDays   = 30
-	// 決まりとみなすのは、1位が2位の1.5倍以上で、かつ20点以上離れているとき
+	// Treat as decided when first is at least 1.5x second and at least 20 points ahead
 	decideRatio = 1.5
 	decideGap   = 20
-	// 中身を読む候補の数。番号はツールの出力の数字にも当たり、候補が数百本になることがある。
-	// rg の当たりだけで仮の順位を付け、上位だけを読む
+	// Number of candidates whose content is read. Numbers also match digits in tool output, giving hundreds of candidates.
+	// Rank provisionally on rg hits alone and read only the top ones
 	scanMax = 40
 )
 
-// bodyScore は当たり行数の対数で点を付ける。数が多いほど上がるが、1本が飛び抜けすぎないようにする
+// bodyScore scores by the log of the hit line count: more hits score higher, without one session running far ahead
 func bodyScore(n int) int {
 	return min(bodyCap, int(math.Round(5*math.Log2(1+float64(n)))))
 }
 
 var ErrEmpty = errors.New("nothing to search for: give words, #issue or @repo")
 
-// Find は言葉に当たるセッションを探し、点の高い順に返す。
+// Find searches for sessions matching the query and returns them by descending score.
 func Find(q Query, o Options) (Result, error) {
 	res := Result{Query: q}
 	if len(q.Terms) == 0 && q.Issue == "" && q.Repo == "" {
@@ -111,7 +111,7 @@ func Find(q Query, o Options) (Result, error) {
 		o.Now = time.Now()
 	}
 	var all []Candidate
-	// 手元とハブの両方にある会話は、先に並んだ置き場（手元）の方を残す
+	// For a conversation both local and on the hub, keep the one from the earlier location (local)
 	seen := map[string]bool{}
 	for _, dir := range o.ConfigDirs {
 		cs, err := collect(q, o, dir)
@@ -148,7 +148,7 @@ func Find(q Query, o Options) (Result, error) {
 	return res, nil
 }
 
-// 候補が1本だけのときは2位を0点とみなす。本文に1回出ただけの1本を、決まりとして読ませない
+// With only one candidate, second place counts as 0. A lone session with a single body hit must not read as decided
 func decided(cs []Candidate) bool {
 	if len(cs) == 0 {
 		return false
@@ -160,8 +160,8 @@ func decided(cs []Candidate) bool {
 	return a >= b*decideRatio && a-b >= decideGap
 }
 
-// collect は1つの config dir から、番号・言葉のどれかに当たるセッションを集め、言葉ごとの本文の当たり数を添える。
-// @リポ だけの指定では本文を探さず、そのリポの全部のセッションを候補にする。
+// collect gathers from one config dir the sessions matching the number or any word, with body hit counts per word.
+// With only @repo, the body is not searched and all of that repo's sessions are candidates.
 func collect(q Query, o Options, configDir string) ([]Candidate, error) {
 	var out []Candidate
 	if fi, err := os.Stat(filepath.Join(configDir, "projects")); err == nil && fi.IsDir() {
@@ -194,8 +194,8 @@ func collectClaude(q Query, o Options, configDir string) ([]Candidate, error) {
 			found[p] = true
 		}
 	}
-	// リポは Scan するまで決まらないが、読む本数を絞る前に外さないと、他のリポの候補に押し出される。
-	// Meta.Repo は cwd のどれかの末尾（worktree なら元のリポ）から取るので、その名前が cwd に無いものは外してよい
+	// The repo is unknown until Scan, but not excluding before capping the number read lets other repos' candidates push these out.
+	// Meta.Repo comes from the tail of one of the cwds (the original repo for a worktree), so those without that name in any cwd can go
 	var inRepo map[string]int
 	if q.Repo != "" {
 		var err error
@@ -205,7 +205,7 @@ func collectClaude(q Query, o Options, configDir string) ([]Candidate, error) {
 		}
 	}
 	if q.Issue != "" {
-		// 番号はブランチ名か worktree の名前に入る。Meta.Issue で確かめるので、ここでは候補を広めに拾う
+		// The number is in the branch or worktree name. Meta.Issue verifies it, so cast a wide net here
 		pat := fmt.Sprintf(`/%s-[A-Za-z]|"gitBranch":"%s-[A-Za-z]`, q.Issue, q.Issue)
 		counts, err := count(root, pat, false)
 		if err != nil {
@@ -225,7 +225,7 @@ func collectClaude(q Query, o Options, configDir string) ([]Candidate, error) {
 			found[p] = true
 			prelim[p] += bodyScore(n)
 		}
-		// タイトルは jsonl の ai-title と custom-title の行にある。付け直された古いタイトルにも当たるが、仮の順位には足りる
+		// The title is on the ai-title and custom-title lines of the jsonl. Old renamed titles match too, which is fine for a provisional rank
 		titles, err := count(root, `"(aiTitle|customTitle)":"[^"]*`+regexp.QuoteMeta(t), false)
 		if err != nil {
 			return nil, err
@@ -301,7 +301,7 @@ func finishCollect(found map[string]bool, prelim, inRepo map[string]int, q Query
 		}
 		paths = append(paths, p)
 	}
-	// map の順に任せると、同点のどれを読むかが実行のたびに変わる
+	// Leaving it to map order would change which of the tied ones get read on each run
 	sort.Slice(paths, func(i, j int) bool {
 		a, b := paths[i], paths[j]
 		if prelim[a] != prelim[b] {
@@ -315,8 +315,8 @@ func finishCollect(found map[string]bool, prelim, inRepo map[string]int, q Query
 	if len(paths) > scanMax {
 		paths = paths[:scanMax]
 	}
-	// rg の数は jsonl の生の行なので、ツールの出力・注入された CLAUDE.md・過去に ccreel find を呼んだ行にも当たる。
-	// 本文の点は、会話で話したかで付けるよう、読むときに発言と文章の応答だけで数え直す
+	// rg counts raw jsonl lines, so it also hits tool output, injected CLAUDE.md and past ccreel find calls.
+	// So that the body score reflects what was said, recount only prompts and text responses while reading
 	var out []Candidate
 	for _, m := range session.ScanAllTerms(paths, q.Terms) {
 		out = append(out, Candidate{Meta: m, ConfigDir: configDir})
@@ -324,7 +324,7 @@ func finishCollect(found map[string]bool, prelim, inRepo map[string]int, q Query
 	return out
 }
 
-// score は点を付け、残すべき候補なら true を返す。
+// score assigns points and returns true if the candidate should be kept.
 func score(c *Candidate, q Query, o Options) bool {
 	matchedAny := false
 	if q.Issue != "" && c.Issue == q.Issue {
@@ -371,8 +371,8 @@ func score(c *Candidate, q Query, o Options) bool {
 	return true
 }
 
-// count は projects 直下のセッションごとに、pattern に当たった行の数を返す。大文字小文字は区別しない。
-// rg が無ければ同じことを Go で行う。
+// count returns, per session directly under projects, the number of lines matching pattern. Case-insensitive.
+// Without rg, the same is done in Go.
 func count(root, pattern string, fixed bool) (map[string]int, error) {
 	return countWith(root, pattern, fixed, []string{"--max-depth", "2", "--glob", "*.jsonl"}, func() ([]string, error) {
 		return filepath.Glob(filepath.Join(root, "*", "*.jsonl"))

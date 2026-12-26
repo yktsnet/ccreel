@@ -68,7 +68,7 @@ func TestFindByRepoOnly(t *testing.T) {
 }
 
 func TestTitleOutranksBody(t *testing.T) {
-	// demo はタイトルに parser、other は本文に logs。どちらも片方の語にしか当たらない
+	// demo has parser in the title, other has logs in the body. Each matches only one of the words
 	r := find(t, "logs", "parser")
 	if ids(r) != "[11111111 22222222]" {
 		t.Errorf("got %s", ids(r))
@@ -108,10 +108,10 @@ func TestDecided(t *testing.T) {
 	}{
 		{c(), false},
 		{c(25), true},
-		{c(5), false}, // 1本だけでも、2位を0点とみなして差が20に届かない
+		{c(5), false}, // even alone, second counts as 0 and the gap does not reach 20
 		{c(65, 25), true},
-		{c(130, 91), false}, // 1.5倍に届かない
-		{c(40, 25), false},  // 1.5倍だが差が20に届かない
+		{c(130, 91), false}, // short of 1.5x
+		{c(40, 25), false},  // 1.5x but the gap does not reach 20
 		{c(65, 65), false},
 	}
 	for _, tc := range cases {
@@ -121,7 +121,7 @@ func TestDecided(t *testing.T) {
 	}
 }
 
-// rg が無い環境でも、同じ数を返す
+// Returns the same counts where rg is absent
 func TestCountWithoutRg(t *testing.T) {
 	root := filepath.Join(fixture, "projects")
 	withRg, err := count(root, "parser", true)
@@ -138,7 +138,7 @@ func TestCountWithoutRg(t *testing.T) {
 	}
 }
 
-// writeSession は1本のセッションを作る。body の語を n 行くり返して本文の当たり数を作る。
+// writeSession creates one session, repeating the body word on n lines to set the body hit count.
 func writeSession(t *testing.T, dir, id, branch, title, body string, n int) {
 	t.Helper()
 	p := filepath.Join(dir, "projects", "-home-alice-src-app", id+".jsonl")
@@ -188,10 +188,10 @@ func TestRanking(t *testing.T) {
 		titled   = "aaaaaaaa-0000-4000-8000-000000000003"
 		wordy    = "aaaaaaaa-0000-4000-8000-000000000004"
 	)
-	// Issue の作業をしたセッションは、番号を本文で何度も口にしただけのセッションより上
+	// A session that worked on the Issue ranks above one that only mentioned the number often in the body
 	writeSession(t, dir, onBranch, "task/42-fix-login", "", "done", 1)
 	writeSession(t, dir, mentions, "main", "", "see issue 42 again", 40)
-	// タイトルに語があるセッションは、本文で語をくり返しただけのセッションより上
+	// A session with the word in the title ranks above one that only repeated it in the body
 	writeSession(t, dir, titled, "main", "Router rewrite", "router", 1)
 	writeSession(t, dir, wordy, "main", "", "router router", 40)
 
@@ -212,7 +212,7 @@ func TestRanking(t *testing.T) {
 	}
 }
 
-// writeRepoSession は cwd のリポを選べる writeSession。text を n 回の応答にする。
+// writeRepoSession is writeSession with a choosable cwd repo. text becomes n responses.
 func writeRepoSession(t *testing.T, dir, repo, id, text string, n int) {
 	t.Helper()
 	p := filepath.Join(dir, "projects", "-home-alice-src-"+repo, id+".jsonl")
@@ -231,7 +231,7 @@ func writeRepoSession(t *testing.T, dir, repo, id, text string, n int) {
 
 func TestRepoIsAppliedBeforeTheReadLimit(t *testing.T) {
 	dir := t.TempDir()
-	// 他のリポに、仮の点が上で同点のセッションを読む上限より多く置く
+	// Place more tied sessions from another repo, with higher provisional scores, than the read limit
 	for i := 0; i < scanMax+10; i++ {
 		writeRepoSession(t, dir, fmt.Sprintf("noise%02d", i), fmt.Sprintf("aaaaaaaa-0000-4000-8000-%012d", i), "wireguard wireguard", 5)
 	}
@@ -251,7 +251,7 @@ func TestRepoIsAppliedBeforeTheReadLimit(t *testing.T) {
 
 func TestExcludeIsAppliedBeforeTheReadLimit(t *testing.T) {
 	dir := t.TempDir()
-	// いまのセッションが仮の点で1位、その下に上限ちょうどの本数があり、対象は最下位
+	// The current session ranks first provisionally, exactly the limit's number sit below it, and the target is last
 	const current = "aaaaaaaa-0000-4000-8000-999999999999"
 	writeRepoSession(t, dir, "app", current, "wireguard wireguard", 9)
 	for i := 0; i < scanMax-1; i++ {
@@ -305,7 +305,7 @@ func TestBodyIgnoresToolOutput(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// 語はツールの呼び出しと出力にしか無い（過去に ccreel find を呼んだだけのセッション）
+	// The word is only in tool calls and output (a session that merely ran ccreel find before)
 	lines := `{"type":"user","message":{"role":"user","content":"look something up"},"timestamp":"2026-03-01T09:00:00Z","cwd":"/home/alice/src/app"}
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ccreel find wireguard --json"}}]},"timestamp":"2026-03-01T09:00:01Z"}
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"wireguard"}]},"timestamp":"2026-03-01T09:00:02Z"}

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Hit は検索で当たった1か所。Snippet は当たった語の前後だけを切り出したもの。
+// Hit is one place matched by search. Snippet cuts out only the surroundings of the matched word.
 type Hit struct {
 	ID      string `json:"id"`
 	Repo    string `json:"repo"`
@@ -22,19 +22,19 @@ type Hit struct {
 }
 
 type SearchOptions struct {
-	Tools      bool // tool_use と tool_result も対象にする
-	Context    int  // 当たった語の前後に残す文字数
-	Limit      int  // 全体の件数の上限
-	PerSession int  // 1セッションから出す件数の上限
+	Tools      bool // include tool_use and tool_result
+	Context    int  // characters kept around the matched word
+	Limit      int  // limit on the total count
+	PerSession int  // limit on hits from one session
 	Filter     func(Meta) bool
 }
 
-// Candidates は query を含むセッションを返す。全文を decode する前に、rg で生の jsonl から絞る。
-// rg が無ければ同じ絞り込みを Go で行う。
+// Candidates returns the sessions containing query, narrowing raw jsonl with rg before decoding in full.
+// Without rg, the same narrowing is done in Go.
 func Candidates(configDir, query string) ([]string, error) {
 	if _, err := exec.LookPath("rg"); err == nil {
 		var hits []string
-		// CCREEL_CONFIG_DIRS には、まだ使っていない config dir が入っていることがある。rg は無いパスを失敗にする
+		// CCREEL_CONFIG_DIRS may include a config dir not used yet. rg fails on a missing path
 		if root := filepath.Join(configDir, "projects"); dirExists(root) {
 			h, err := rgFiles(query, root, "--max-depth", "2", "--glob", "*.jsonl")
 			if err != nil {
@@ -43,7 +43,7 @@ func Candidates(configDir, query string) ([]string, error) {
 			hits = append(hits, h...)
 		}
 		if root := filepath.Join(configDir, "brain"); dirExists(root) {
-			// .system_generated は隠しディレクトリなので --hidden --no-ignore が要る
+			// .system_generated is a hidden directory, so --hidden --no-ignore is needed
 			h, err := rgFiles(query, root, "--hidden", "--no-ignore", "--max-depth", "4", "--glob", "transcript.jsonl")
 			if err != nil {
 				return nil, err
@@ -81,7 +81,7 @@ func rgFiles(query, root string, extra ...string) ([]string, error) {
 	args = append(args, "--", query, root)
 	out, err := exec.Command("rg", args...).Output()
 	var ee *exec.ExitError
-	// rg は1件も当たらないと終了コード1を返す
+	// rg exits with code 1 when nothing matches
 	if errors.As(err, &ee) && ee.ExitCode() == 1 {
 		return nil, nil
 	}
@@ -95,14 +95,14 @@ func rgFiles(query, root string, extra ...string) ([]string, error) {
 	return strings.Split(s, "\n"), nil
 }
 
-// Search は候補を新しい順に読み、発言と応答の中で query に当たった箇所を返す。
-// jsonl の生の文字列で当たっても、エスケープやツールの出力にしか無ければ Hit にならない。
+// Search reads candidates newest first and returns the places in prompts and responses that match query.
+// A match in the raw jsonl string that exists only in escapes or tool output does not become a Hit.
 func Search(paths []string, query string, opt SearchOptions) ([]Hit, error) {
 	lq := strings.ToLower(query)
 	var hits []Hit
-	// 件数の上限で早く止められるよう、全件を Scan せず mtime の新しい順に1本ずつ読む
-	// 同じ UUID が複数の置き場にあるとき（手元とハブ、移る前と後のプロジェクト）は、新しい方の1本だけを読む。
-	// ハブの写しは元と同じ更新日時を持つので、同じなら先に渡された方（手元）が残る
+	// Read one at a time in mtime order instead of Scanning all, so the count limit can stop early
+	// When the same UUID is in several places (local and hub, projects before and after a move), read only the newer one.
+	// Hub copies keep the original mtime, so on a tie the one passed first (local) remains
 	seen := map[string]bool{}
 	for _, p := range byMtime(paths) {
 		m, err := Scan(p)
@@ -167,14 +167,14 @@ func byMtime(paths []string) []string {
 	return out
 }
 
-// snippet は当たった語の前後 ctx 文字を切り出す。大文字小文字は区別しない。
+// snippet cuts ctx characters around the matched word. Case-insensitive.
 func snippet(text, lq string, ctx int) (string, bool) {
 	lower := strings.ToLower(text)
 	i := strings.Index(lower, lq)
 	if i < 0 {
 		return "", false
 	}
-	// ToLower でバイト長が変わる文字を含むときは、位置を合わせられないので小文字のまま切り出す
+	// With characters whose byte length changes under ToLower, positions cannot be aligned, so cut from the lowercased text
 	src := text
 	if len(lower) != len(text) {
 		src = lower

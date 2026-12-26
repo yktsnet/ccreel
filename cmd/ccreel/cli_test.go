@@ -15,7 +15,7 @@ import (
 
 const otherID = "bbbbbbbb-0000-4000-8000-000000000001"
 
-// secondConfigDir は、fixture とは別の config dir に1本だけセッションを置く。cwd は実在するディレクトリにする。
+// secondConfigDir puts a single session in a config dir separate from the fixture. Its cwd is an existing directory.
 func secondConfigDir(t *testing.T) (dir, cwd string) {
 	t.Helper()
 	tmp := t.TempDir()
@@ -41,22 +41,22 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-// resume は claude にプロセスを置き換えるので、このテストのバイナリを子プロセスとして main から走らせる
+// resume replaces the process with claude, so run this test binary from main as a child process
 func TestMain(m *testing.M) {
 	if os.Getenv("CCREEL_TEST_MAIN") == "1" {
 		os.Args = append([]string{"ccreel"}, strings.Fields(os.Getenv("CCREEL_TEST_ARGS"))...)
 		main()
 		os.Exit(0)
 	}
-	// 手元の設定（実際の config dir やハブ、いまの Claude Code のセッション）を読ませない。
-	// 要るテストは t.Setenv で自分で立てる
+	// Keep local settings (real config dirs, the hub, the current Claude Code session) from being read.
+	// Tests that need them set them with t.Setenv
 	for _, k := range []string{
 		"CCREEL_CLAUDE", "CCREEL_CONFIG_DIRS", "CCREEL_FZF_OPTS", "CCREEL_HUB",
 		"CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "TMUX",
 	} {
 		os.Unsetenv(k)
 	}
-	// 一覧の結果を手元のキャッシュに書かせない
+	// Do not let list results be written to the local cache
 	os.Setenv("CCREEL_META_CACHE", "off")
 	os.Exit(m.Run())
 }
@@ -87,7 +87,7 @@ func TestResumeUsesTheSessionsConfigDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Split(strings.TrimSpace(string(b)), "\n")
-	// macOS では一時ディレクトリが /private の下へのリンクで、pwd はリンクを解いた形を返す
+	// On macOS the temp directory is a link into /private, and pwd returns the resolved form
 	if r, err := filepath.EvalSymlinks(cwd); err == nil {
 		cwd = r
 	}
@@ -132,7 +132,7 @@ func TestResumeKeepConfigDirCopiesTheSession(t *testing.T) {
 		t.Errorf("session was not copied into the primary config dir: %v", err)
 	}
 
-	// 写したあとは同じ会話が2つの config dir にあるが、引けなくならない
+	// After the copy the same conversation is in two config dirs, but it can still be looked up
 	var w, errw strings.Builder
 	t.Setenv("CCREEL_CONFIG_DIRS", work)
 	if err := runShow([]string{"bbbbbbbb", "--config-dir", primary}, &w, &errw); err != nil {
@@ -183,7 +183,7 @@ func configDirsFor(t *testing.T, primary, extra string) []string {
 	return configDirs(primary)
 }
 
-// 偽の fzf が受け取った行の順が、find の順位と同じかを見る。偽の fzf は何も選ばずに閉じる
+// Checks that the lines the fake fzf receives are in find's ranking order. The fake fzf closes without selecting
 func TestPickWithWordsUsesFindOrder(t *testing.T) {
 	bin := t.TempDir()
 	got := filepath.Join(bin, "lines")
@@ -289,7 +289,7 @@ func TestPreviewIsNewestFirstMarkdown(t *testing.T) {
 			t.Errorf("preview lacks %q:\n%s", want, got)
 		}
 	}
-	// 新しいターンを先に出す
+	// Newer turns come first
 	if strings.Index(got, "**turn 2**") > strings.Index(got, "**turn 1**") {
 		t.Errorf("turns are not newest first:\n%s", got)
 	}
@@ -323,7 +323,7 @@ func TestPickListsEveryConfigDir(t *testing.T) {
 	}
 }
 
-// 2本を選ぶと、2本目はそのセッションの config dir で tmux の新しいウィンドウに開き、1本目はこのプロセスで開く
+// With two selected, the second opens in a new tmux window with its session's config dir, and the first in this process
 func TestPickOpensExtraSelectionsInTmux(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	bin := t.TempDir()
@@ -356,7 +356,7 @@ func TestPickOpensExtraSelectionsInTmux(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	// 一覧は新しい順なので、fixture の 11111111 より新しい work の側が1本目になる
+	// The list is newest first, so the one in work, newer than the fixture's 11111111, comes first
 	if len(lines) != 2 || !strings.HasPrefix(lines[0], "tmux new-window -d -c ") || !strings.HasPrefix(lines[1], "claude --resume ") {
 		t.Fatalf("got %q, want one tmux new-window then one claude", lines)
 	}
@@ -371,7 +371,7 @@ func TestPickOpensExtraSelectionsInTmux(t *testing.T) {
 func TestListAndSearchLookInEveryConfigDir(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
-	// まだ projects の無い config dir が混ざっていても失敗しない
+	// A config dir that has no projects yet mixed in does not cause failure
 	t.Setenv("CCREEL_CONFIG_DIRS", work+":"+t.TempDir())
 	var out, errw bytes.Buffer
 	if err := runList([]string{"--all", "--json"}, &out, &errw); err != nil {
@@ -389,8 +389,8 @@ func TestListAndSearchLookInEveryConfigDir(t *testing.T) {
 	}
 }
 
-// localHub は手元のディレクトリをハブにし、別の端末から push された形のセッションを1本置く。
-// プロジェクト名と cwd の先頭のホームは "~" の形で持つ。
+// localHub makes a local directory the hub and puts one session there, as pushed from another device.
+// The project name and the leading home of cwd are stored as "~".
 func localHub(t *testing.T, configName, id, prompt string) string {
 	t.Helper()
 	hub := t.TempDir()
@@ -454,7 +454,7 @@ func TestReadCommandsLookInLocalHub(t *testing.T) {
 		t.Errorf("find = %q", out.String())
 	}
 
-	// resume は claude を config dir で起動するので、ハブにしか無い会話は開かない
+	// resume starts claude with a config dir, so a conversation that is only on the hub is not opened
 	if err := runResume([]string{"cccccccc"}, &out, &errw); err == nil {
 		t.Error("resume opened a session that is only on the hub")
 	}
@@ -463,7 +463,7 @@ func TestReadCommandsLookInLocalHub(t *testing.T) {
 func TestLocalCopyWinsOverHub(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", work)
-	// 手元にある会話がハブにも届いている
+	// A local conversation has also reached the hub
 	t.Setenv("CCREEL_HUB", localHub(t, "work", otherID, "tune the parser for the work app"))
 
 	var out, errw bytes.Buffer

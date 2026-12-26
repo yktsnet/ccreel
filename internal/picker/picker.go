@@ -1,4 +1,4 @@
-// Package picker は fzf で一覧から選ばせ、選んだセッションを resume する。
+// Package picker lets the user choose from a list with fzf and resumes the chosen session.
 package picker
 
 import (
@@ -20,9 +20,9 @@ const (
 	reset = "\x1b[0m"
 )
 
-// Line は fzf に渡す1行で、列は「UUID・タイトル・@リポ #番号・いつ」。UUID は画面に出さず、選ばれた行から ID を取り出すのに使う。
-// 狭いペインでもまずタイトルが見えるようタイトルを先頭に置き、リポと日時は後ろに薄く出す。
-// fzf の中で @リポ・#番号 と打てば、その語にだけ当たる。タイトルの中の同じ言葉と混ざらない
+// Line is one line passed to fzf, with columns "UUID, title, @repo #number, when". The UUID is hidden and used to get the ID from the chosen line.
+// The title comes first so it is visible even in a narrow pane; repo and time follow, dimmed.
+// Typing @repo or #number in fzf matches only that column's term, without mixing with the same words in titles
 func Line(m session.Meta, now time.Time) string {
 	title := m.Title
 	if title == "" {
@@ -42,12 +42,12 @@ func Line(m session.Meta, now time.Time) string {
 	return fmt.Sprintf("%s\t%s\t%s%s%s\t%s%s%s", m.ID, title, dim, strings.Join(tags, " "), reset, dim, Ago(m.Updated, now), reset)
 }
 
-// Ago は一覧に出す更新の目安。24時間以内は経過時間（1分未満は *now、60分未満は分の *12m、それ以上は時間の *23h）、
-// それより前は更新からの経過時間を24時間ごとに数えた日数（*1d〜*9d）、10日以上前は週（2w）で返す。
-// 日を暦ではなく24時間で数えるのは、深夜0時をまたいで終えた作業を一続きに探せるようにするため。
-// 分と時間は組み合わせない。並ぶ順の見当と、別のペインや端末でいま開いているかもしれないことが分かれば足りる。
-// 単位を付けるのは、*1d と打ったときに *1h・*12m に当たらないようにするため。
-// * を付けるのは24時間以内と9日までにし、*1d が *10d〜*19d に当たらないようにする
+// Ago is the rough update time shown in the list. Within 24 hours, elapsed time (*now under 1 minute, minutes *12m under 60 minutes, else hours *23h);
+// before that, days of elapsed time counted in 24-hour units (*1d to *9d); 10 days or older, weeks (2w).
+// Days are 24 hours, not calendar days, so work finished across midnight can be searched as one stretch.
+// Minutes and hours are not combined. A rough sense of order, and that it may be open in another pane or device, is enough.
+// The unit keeps typing *1d from matching *1h or *12m.
+// * is used only within 24 hours and up to 9 days, so *1d does not match *10d to *19d
 func Ago(t, now time.Time) string {
 	d := max(now.Sub(t), 0)
 	days := int(d / (24 * time.Hour))
@@ -65,16 +65,16 @@ func Ago(t, now time.Time) string {
 }
 
 type Options struct {
-	Self      string   // プレビューで呼ぶ ccreel 自身のパス
-	ConfigDir string   // プレビューの ccreel に渡す
-	Query     string   // fzf の初期の絞り込み
-	Extra     []string // CCREEL_FZF_OPTS から足す fzf の引数
+	Self      string   // path of ccreel itself, called for the preview
+	ConfigDir string   // passed to the preview ccreel
+	Query     string   // initial fzf filter
+	Extra     []string // fzf arguments added from CCREEL_FZF_OPTS
 }
 
-// ErrCancelled は fzf を Esc などで閉じたとき。
+// ErrCancelled is when fzf was closed with Esc or the like.
 var ErrCancelled = errors.New("cancelled")
 
-// Pick は fzf を開き、選ばれたセッションの UUID を選んだ順に返す。Tab で複数を選べる。
+// Pick opens fzf and returns the chosen sessions' UUIDs in the order chosen. Tab selects several.
 func Pick(metas []session.Meta, o Options) ([]string, error) {
 	if len(metas) == 0 {
 		return nil, fmt.Errorf("no sessions in %s", o.ConfigDir)
@@ -86,16 +86,16 @@ func Pick(metas []session.Meta, o Options) ([]string, error) {
 		in.WriteByte('\n')
 	}
 	preview := fmt.Sprintf("%s preview {1} --config-dir %s", shellQuote(o.Self), shellQuote(o.ConfigDir))
-	// プレビューは Markdown なので、bat があれば色を付けて読ませる
+	// The preview is Markdown, so color it with bat if present
 	if bat, err := exec.LookPath("bat"); err == nil {
 		preview += " | " + shellQuote(bat) + " --language md --style plain --color always --paging never --theme ansi"
 	}
 	args := []string{
-		// --no-sort で、絞り込んでも渡した順（新しい順か find の順位）を保つ
+		// --no-sort keeps the given order (newest first or find's ranking) even while filtering
 		"--delimiter", "\t", "--with-nth", "2..", "--no-sort", "--ansi", "--tabstop", "2", "--multi",
-		// 全画面で開く。--height の表示は閉じたあとも描いたものが残り、resume した claude の画面と重なる
+		// Open full screen. With --height, what was drawn stays after closing and overlaps the resumed claude screen
 		"--layout", "reverse", "--no-height",
-		// 幅が足りない端末では、タイトルを切らないようにプレビューを下へ回す。fzf の <N は端末ではなくプレビュー欄の幅で比べる
+		// On narrow terminals move the preview below so titles are not cut. fzf's <N compares the preview window width, not the terminal's
 		"--preview", preview, "--preview-window", "right,55%,wrap,<60(down,45%,wrap)",
 		"--bind", "ctrl-/:toggle-preview",
 		"--header", "enter: resume · tab: select several (tmux windows) · ctrl-/: preview · narrow with @repo #issue *3h *1d …",
@@ -107,7 +107,7 @@ func Pick(metas []session.Meta, o Options) ([]string, error) {
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()
 	var ee *exec.ExitError
-	// fzf は何も選ばずに閉じると 130、一致が無いと 1 を返す
+	// fzf returns 130 when closed without selecting, 1 when nothing matches
 	if errors.As(err, &ee) && (ee.ExitCode() == 130 || ee.ExitCode() == 1) {
 		return nil, ErrCancelled
 	}
@@ -131,10 +131,10 @@ func selectedIDs(out string) []string {
 	return ids
 }
 
-// ResumeDir は resume するときに入るディレクトリを決める。記録された cwd が手元に無ければ
-// （相手の端末にしか無い worktree など）、手元にある一番近い祖先を使う。claude --resume は
-// 別のディレクトリからでも元の jsonl を開いて追記するので、jsonl は動かさない。
-// 祖先がホームそのものか、ホームより上（/home や /）になるなら、ホームで開く。
+// ResumeDir decides the directory to enter on resume. If the recorded cwd is absent locally
+// (e.g. a worktree only on the other device), use the nearest existing ancestor. claude --resume
+// opens and appends to the original jsonl even from another directory, so the jsonl is not moved.
+// If that ancestor is home itself or above it (/home or /), open in home.
 func ResumeDir(cwd, home string) string {
 	home = filepath.Clean(home)
 	for d := filepath.Clean(cwd); cwd != ""; d = filepath.Dir(d) {
@@ -151,7 +151,7 @@ func ResumeDir(cwd, home string) string {
 	return home
 }
 
-// Resume は dir に移って対象エージェント（claude / agy）を exec する。ccreel のプロセスは起動先に置き換わる。
+// Resume moves to dir and execs the target agent (claude / agy). The ccreel process is replaced by it.
 func Resume(bin string, args []string, dir string, env []string) error {
 	path, err := exec.LookPath(bin)
 	if err != nil {
@@ -160,8 +160,8 @@ func Resume(bin string, args []string, dir string, env []string) error {
 	if err := os.Chdir(dir); err != nil {
 		return err
 	}
-	// fzf が描いたものが端末に残っていると、claude の信頼の確認のように画面を消さずに描く表示が重なって崩れる。
-	// 起動先に渡す前に画面を消す
+	// What fzf drew, left on the terminal, garbles displays drawn without clearing, such as claude's trust prompt.
+	// Clear the screen before handing over
 	if tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0); err == nil {
 		tty.WriteString("\x1b[H\x1b[2J\x1b[3J")
 		tty.Close()
@@ -170,8 +170,8 @@ func Resume(bin string, args []string, dir string, env []string) error {
 	return syscall.Exec(path, argv, env)
 }
 
-// OpenWindow は tmux の新しいウィンドウで対象エージェントを起動する。いまのペインは動かさない。
-// 新しいウィンドウは tmux サーバーの環境で始まるので、起動先に要る変数は setEnv で明示して渡す。
+// OpenWindow starts the target agent in a new tmux window, leaving the current pane alone.
+// New windows start with the tmux server's environment, so pass variables the target needs explicitly via setEnv.
 func OpenWindow(bin string, args []string, dir string, setEnv []string) error {
 	path, err := exec.LookPath(bin)
 	if err != nil {

@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-// AgentAgy は Antigravity CLI (agy) のセッションを示す。Claude Code のセッションでは Meta.Agent を空にする。
+// AgentAgy marks an Antigravity CLI (agy) session. For Claude Code sessions Meta.Agent is empty.
 const AgentAgy = "agy"
 
-// IsAgyDir は configDir が Antigravity CLI のデータ置き場（brain/ があり projects/ が無い）かを返す。
+// IsAgyDir reports whether configDir is an Antigravity CLI data directory (has brain/ and no projects/).
 func IsAgyDir(configDir string) bool {
 	if fi, err := os.Stat(filepath.Join(configDir, "projects")); err == nil && fi.IsDir() {
 		return false
@@ -25,7 +25,7 @@ func IsAgyDir(configDir string) bool {
 	return err == nil && fi.IsDir()
 }
 
-// isAgyTranscript は <root>/brain/<uuid>/.system_generated/logs/transcript.jsonl の形かを判定する。
+// isAgyTranscript checks for the form <root>/brain/<uuid>/.system_generated/logs/transcript.jsonl.
 func isAgyTranscript(path string) bool {
 	if filepath.Base(path) != "transcript.jsonl" {
 		return false
@@ -47,7 +47,7 @@ func agySessionID(path string) string {
 	return filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
 }
 
-// AgyInfo は finder がリポ絞り込みとタイトル一致の仮スコアに使うメタ情報。
+// AgyInfo is the metadata finder uses for repo filtering and provisional title-match scores.
 type AgyInfo struct {
 	Title    string
 	Repo     string
@@ -60,7 +60,7 @@ type agySummary struct {
 	Subagent bool
 }
 
-// LoadAgyInfo は configDir の conversation_summaries.db / history.jsonl から会話ごとのタイトルとリポを読む。
+// LoadAgyInfo reads each conversation's title and repo from conversation_summaries.db / history.jsonl in configDir.
 func LoadAgyInfo(configDir string) map[string]AgyInfo {
 	sums := loadAgySummaries(configDir)
 	if len(sums) == 0 {
@@ -77,8 +77,8 @@ func LoadAgyInfo(configDir string) map[string]AgyInfo {
 	return out
 }
 
-// loadAgySummaries は conversation_summaries.db を sqlite3 CLI で読み、足りない CWD を history.jsonl で補う。
-// 依存を標準ライブラリだけにする方針のため、Go の SQLite ドライバは入れず sqlite3 を外部コマンドとして呼ぶ。
+// loadAgySummaries reads conversation_summaries.db with the sqlite3 CLI and fills missing CWDs from history.jsonl.
+// To depend only on the standard library, call sqlite3 as an external command instead of adding a Go SQLite driver.
 func loadAgySummaries(root string) map[string]agySummary {
 	out := map[string]agySummary{}
 	dbPath := filepath.Join(root, "conversation_summaries.db")
@@ -108,7 +108,7 @@ func loadAgySummaries(root string) map[string]agySummary {
 			}
 		}
 	}
-	// sqlite3 が無い環境や DB 反映前の会話向けに、history.jsonl から workspace を補う
+	// Fill in workspace from history.jsonl, for environments without sqlite3 and conversations not yet in the DB
 	histPath := filepath.Join(root, "history.jsonl")
 	if f, err := os.Open(histPath); err == nil {
 		defer f.Close()
