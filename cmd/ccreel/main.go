@@ -81,7 +81,7 @@ func main() {
 	}
 }
 
-// Claude Code と同じく CLAUDE_CONFIG_DIR を優先し、無ければ ~/.claude を見る。
+// Like Claude Code, prefer CLAUDE_CONFIG_DIR, falling back to ~/.claude.
 func defaultConfigDir() string {
 	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
 		return d
@@ -102,7 +102,7 @@ func newFlags(name string, c *common) *flag.FlagSet {
 	return fs
 }
 
-// flag パッケージは最初の位置引数で解析を止めるので、`show <id> --json` の順でも読めるよう位置引数を前から抜く。
+// The flag package stops parsing at the first positional argument, so pull positionals off the front; `show <id> --json` then works too.
 func parseWithArg(fs *flag.FlagSet, args []string, what string) (string, error) {
 	var pos []string
 	for len(args) > 0 {
@@ -126,8 +126,8 @@ type listFilter struct {
 	repo           string
 	issue          string
 	includeCurrent bool
-	all            bool // list と pick だけが立てる。立てないと発言が1回のセッションを外す
-	oneShotFlag    bool // --all を受け付けるか
+	all            bool // set only by list and pick. When unset, sessions with a single prompt are excluded
+	oneShotFlag    bool // whether --all is accepted
 }
 
 func (lf *listFilter) register(fs *flag.FlagSet) {
@@ -137,8 +137,8 @@ func (lf *listFilter) register(fs *flag.FlagSet) {
 	fs.BoolVar(&lf.includeCurrent, "include-current", false, "keep the session running this command (CLAUDE_CODE_SESSION_ID)")
 }
 
-// registerAll は list と pick に --all を足す。発言が1回で終わったセッションは、試しに打っただけのものが多く、
-// 一覧で探すときには邪魔になる。言葉で探す find と search は中身で当てるので、外さない
+// registerAll adds --all to list and pick. Sessions that ended after one prompt are mostly quick tries
+// and get in the way when browsing the list. find and search match on content, so they do not exclude them
 func (lf *listFilter) registerAll(fs *flag.FlagSet) {
 	lf.oneShotFlag = true
 	fs.BoolVar(&lf.all, "all", false, "also show sessions with a single prompt")
@@ -153,8 +153,8 @@ func (lf *listFilter) build() (func(session.Meta) bool, error) {
 		}
 		cutoff = time.Now().Add(-d)
 	}
-	// Claude Code の中から呼ばれると、いま話しているセッションが一番新しい行になる。
-	// 「直前のセッション」を引くときに自分自身を返さないよう、既定で外す
+	// When called from inside Claude Code, the session being talked in is the newest row.
+	// Exclude it by default so that looking up "the previous session" does not return itself
 	current := ""
 	if !lf.includeCurrent {
 		current = os.Getenv("CLAUDE_CODE_SESSION_ID")
@@ -259,7 +259,7 @@ func runShow(args []string, w, errw io.Writer) error {
 		for _, m := range t.Messages {
 			size += len([]rune(m.Text))
 		}
-		// 1ターン目は上限を超えても出す。何も出ないと、上限を上げればよいのかが分からない
+		// Print turn 1 even past the limit. With no output at all, there is no telling whether raising the limit would help
 		if *maxTotal > 0 && i > 0 && total+size > *maxTotal {
 			fmt.Fprintf(errw, "ccreel: stopped at --max-total %d; %d more turn(s) from turn %d (use --turns or raise --max-total)\n",
 				*maxTotal, len(turns)-i, t.Index)
@@ -467,7 +467,7 @@ func syncFlags(name string) (*flag.FlagSet, func() (hubsync.Options, error)) {
 	}
 }
 
-// タイマーから毎分呼ばれる前提で、送るものが無い回と、別の push・pull と重なった回は何も出さずに終える。
+// Meant to be called every minute by a timer: runs with nothing to send, or overlapping another push or pull, exit silently.
 func runPush(args []string, w, _ io.Writer) error {
 	fs, opts := syncFlags("push")
 	force := fs.Bool("force", false, "send the mirror to the hub even if nothing changed")
@@ -515,7 +515,7 @@ func runPull(args []string, w, _ io.Writer) error {
 	return nil
 }
 
-// splitPassthrough は -- より後ろを claude へ渡す引数として切り離す。
+// splitPassthrough splits off what follows -- as arguments to pass to claude.
 func splitPassthrough(args []string) (own, rest []string) {
 	for i, a := range args {
 		if a == "--" {
@@ -541,10 +541,10 @@ func runPick(args []string, _, errw io.Writer) error {
 		return err
 	}
 	configDir := fs.Lookup("config-dir").Value.String()
-	// CCREEL_CONFIG_DIRS の config dir もまとめて一覧に出す。どれで開くかは resume がセッションの置き場から決める
+	// List the CCREEL_CONFIG_DIRS config dirs together. resume picks which one to open with from where the session is
 	dirs := configDirs(configDir)
 	o, err := opts()
-	// ハブが未設定でも、手元の履歴だけで選べるようにする
+	// Allow picking from local history alone even when no hub is configured
 	if err == nil && !*noPull {
 		for _, d := range dirs {
 			if session.IsAgyDir(d) {
@@ -562,7 +562,7 @@ func runPick(args []string, _, errw io.Writer) error {
 
 	var metas []session.Meta
 	if len(words) > 0 {
-		// 言葉があれば find と同じ順位で並べる。fzf に出る最初の数行が、Claude が find で選ぶ候補と同じになる
+		// With a query, order by the same ranking as find, so the first rows in fzf match the candidates Claude picks via find
 		res, err := finder.Find(finder.ParseQuery(words), finder.Options{
 			ConfigDirs: dirs, CurrentRepo: currentRepo(), Exclude: os.Getenv("CLAUDE_CODE_SESSION_ID"),
 		})
@@ -595,7 +595,7 @@ func runPick(args []string, _, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// 2本目からは tmux の別のウィンドウで開き、1本目はこのペインで開く。resume は exec で戻らないので先に開いておく
+	// From the second on, open in other tmux windows; the first opens in this pane. resume execs and never returns, so open them first
 	if len(ids) > 1 {
 		if os.Getenv("TMUX") == "" {
 			fmt.Fprintf(errw, "ccreel: opening several sessions needs tmux; resuming only the first\n")
@@ -610,8 +610,8 @@ func runPick(args []string, _, errw io.Writer) error {
 	return resume(configDir, ids[0], *keepDir, extra, errw)
 }
 
-// withConfigDir は primary 向けに組んだ同期の設定を、別の config dir 向けに直す。
-// mirror は config dir の名前で分けているので、既定の置き場なら名前だけ差し替える。
+// withConfigDir adapts the sync settings built for primary to another config dir.
+// mirrors are separated by config dir name, so with the default location just swap the name.
 func withConfigDir(o hubsync.Options, primary, dir string) hubsync.Options {
 	if filepath.Clean(dir) == filepath.Clean(primary) {
 		return o
@@ -682,9 +682,9 @@ func resumeSpec(m session.Meta, configDir string, extra []string) (bin string, a
 	return claudeCommand(), append([]string{"--resume", m.ID}, extra...), claudeEnv(configDir)
 }
 
-// locateForResume は resume で開くセッションと config dir を決める。keepDir なら、別の config dir にある
-// セッションを primary の同じプロジェクトへ写し、primary で開く。claude --resume は CLAUDE_CONFIG_DIR の
-// 下にある jsonl しか開けないので、別の config dir で始めた会話をこの config dir で続けるには写すしかない
+// locateForResume decides the session and config dir that resume opens. With keepDir, a session in another config dir
+// is copied into the same project in primary and opened there. claude --resume can only open jsonl under
+// CLAUDE_CONFIG_DIR, so copying is the only way to continue a conversation from another config dir in this one
 func locateForResume(primary, id string, keepDir bool) (string, string, error) {
 	path, dir, err := findSession(primary, id, false)
 	if err != nil || !keepDir || filepath.Clean(dir) == filepath.Clean(primary) || session.IsAgyDir(dir) {
@@ -697,7 +697,7 @@ func locateForResume(primary, id string, keepDir bool) (string, string, error) {
 	return dst, filepath.Clean(primary), nil
 }
 
-// copyIfNewer は dst が無いか src より古いときだけ写す。jsonl は追記しかされないので、新しい方が古い方を含む
+// copyIfNewer copies only when dst is missing or older than src. jsonl is append-only, so the newer one contains the older
 func copyIfNewer(src, dst string) error {
 	si, err := os.Stat(src)
 	if err != nil {
@@ -713,7 +713,7 @@ func copyIfNewer(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	// 書きかけのファイルを claude に読ませないよう、一時ファイルに書いてから置き換える
+	// Write to a temp file and rename so claude never reads a half-written file
 	tmp := dst + ".ccreel-tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
@@ -739,15 +739,15 @@ func agyCommand() string {
 	return "agy"
 }
 
-// claude には選んだのと同じ config dir を見せる。既定の ~/.claude のときに CLAUDE_CONFIG_DIR を新たに
-// 立てると、macOS では認証情報の置き場の名前が変わるので、既定のときは環境をそのまま渡す。
+// Show claude the same config dir that was selected. Newly setting CLAUDE_CONFIG_DIR when it is the default ~/.claude
+// changes the name of the credential store on macOS, so pass the environment as is for the default.
 func claudeEnv(configDir string) []string {
 	env := os.Environ()
 	home, _ := os.UserHomeDir()
 	if os.Getenv("CLAUDE_CONFIG_DIR") == "" && filepath.Clean(configDir) == filepath.Join(home, ".claude") {
 		return env
 	}
-	// 同じ名前が2つあると先のものが読まれるので、元の値を除いてから足す
+	// With two entries of the same name the first one is read, so remove the original value before adding
 	out := env[:0:0]
 	for _, kv := range env {
 		if !strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
@@ -757,8 +757,8 @@ func claudeEnv(configDir string) []string {
 	return append(out, "CLAUDE_CONFIG_DIR="+configDir)
 }
 
-// runPreview は picker の右のペインに出す Markdown を書く。上にセッションの素性をまとめ、
-// その下に新しいターンから順に、発言と最終応答を並べる。どこまで進んだかを先に見せるため
+// runPreview writes the Markdown shown in the picker's right pane: the session's identity on top,
+// then prompts and final responses from the newest turn down, to show first how far it got
 func runPreview(args []string, w, _ io.Writer) error {
 	var c common
 	fs := newFlags("preview", &c)
@@ -811,7 +811,7 @@ func runPreview(args []string, w, _ io.Writer) error {
 	return nil
 }
 
-// configDirs は primary を先頭に、CCREEL_CONFIG_DIRS の分を重ならないように足す。
+// configDirs puts primary first and appends the CCREEL_CONFIG_DIRS entries without duplicates.
 func configDirs(primary string) []string {
 	dirs := []string{filepath.Clean(primary)}
 	for _, d := range filepath.SplitList(os.Getenv("CCREEL_CONFIG_DIRS")) {
@@ -823,7 +823,7 @@ func configDirs(primary string) []string {
 	return dirs
 }
 
-// metaCache は一覧の組み立て結果を残す置き場。CCREEL_META_CACHE が空でなければそれを使い、"off" なら残さない
+// metaCache is where assembled list results are kept. CCREEL_META_CACHE is used if non-empty; "off" keeps nothing
 func metaCache() string {
 	if p := os.Getenv("CCREEL_META_CACHE"); p != "" {
 		if p == "off" {
@@ -850,8 +850,8 @@ func discoverAll(dirs []string) ([]string, error) {
 	return paths, nil
 }
 
-// hubDirs は、ハブが手元のディレクトリのとき、config dir ごとのハブの置き場を返す。
-// ハブを置いた端末は pull しないので、他の端末の会話はハブにしか無い。ssh の先のハブは読まない
+// hubDirs returns the hub location for each config dir when the hub is a local directory.
+// The machine hosting the hub does not pull, so other devices' conversations exist only on the hub. A hub over ssh is not read
 func hubDirs(dirs []string) []string {
 	spec := os.Getenv("CCREEL_HUB")
 	if spec == "" {
@@ -873,14 +873,14 @@ func hubDirs(dirs []string) []string {
 	return out
 }
 
-// readDirs は読むだけのコマンドが探す置き場。手元の config dir を先に並べ、手元にもある会話は手元の方を使う
+// readDirs are the locations read-only commands search. Local config dirs come first, so a conversation also held locally uses the local copy
 func readDirs(primary string) []string {
 	dirs := configDirs(primary)
 	return append(dirs, hubDirs(dirs)...)
 }
 
-// findSession は ID を全部の config dir から引き、見つかったパスと config dir を返す。
-// resume はその config dir で claude を起動するので、ハブは withHub のときだけ、手元に無いときに引く。
+// findSession looks up an ID across all config dirs and returns the path and config dir found.
+// resume starts claude with that config dir, so the hub is searched only with withHub, when not found locally.
 func findSession(primary, id string, withHub bool) (string, string, error) {
 	dirs := configDirs(primary)
 	path, dir, err := findIn(dirs, id)
@@ -897,9 +897,9 @@ func findSession(primary, id string, withHub bool) (string, string, error) {
 	return "", "", fmt.Errorf("%w: %q in %s", session.ErrNotFound, id, strings.Join(dirs, ", "))
 }
 
-// findIn は dirs から ID を引く。どこにも無ければ空のパスを返す。
-// 同じ会話が複数の config dir にあるのは --keep-config-dir で写したもので、更新の新しい方を返す。
-// 先頭の数文字が別々の会話に当たるときは、誤って開かないよう失敗させる
+// findIn looks up an ID in dirs. Returns an empty path if found nowhere.
+// The same conversation in several config dirs was copied by --keep-config-dir; return the most recently updated one.
+// Fail when the leading characters match different conversations, to avoid opening the wrong one
 func findIn(dirs []string, id string) (string, string, error) {
 	var path, dir string
 	var mod time.Time
@@ -925,7 +925,7 @@ func findIn(dirs []string, id string) (string, string, error) {
 	return path, dir, nil
 }
 
-// currentRepo は呼ばれた場所のリポ名。worktree の中でも元のリポの名前を返す。git の外なら空。
+// currentRepo is the repo name of the caller's location. Inside a worktree it returns the original repo's name. Empty outside git.
 func currentRepo() string {
 	out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil {
@@ -985,7 +985,7 @@ func runFind(args []string, w, _ io.Writer) error {
 	return nil
 }
 
-// time.ParseDuration は日の単位を持たないので、末尾の d だけ自前で読む。
+// time.ParseDuration has no day unit, so parse only the trailing d ourselves.
 func parseSince(s string) (time.Duration, error) {
 	if strings.HasSuffix(s, "d") {
 		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))

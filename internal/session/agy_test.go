@@ -37,7 +37,7 @@ func TestAgyDiscoverScanTurnsAndSearch(t *testing.T) {
 		t.Fatalf("IsAgyDir(%s) = false, want true", root)
 	}
 
-	// sqlite3 があれば conversation_summaries.db を作ってタイトル・cwd・サブエージェント除外を検証する
+	// If sqlite3 is available, create conversation_summaries.db and verify title, cwd and subagent exclusion
 	hasSQLite := false
 	if _, err := exec.LookPath("sqlite3"); err == nil {
 		hasSQLite = true
@@ -71,7 +71,7 @@ INSERT INTO conversation_summaries VALUES ('` + idSub + `', 'Subagent', '["file:
 	metas := ScanAll(paths)
 	wantCount := 2
 	if hasSQLite {
-		wantCount = 1 // parent_conversation_id を持つサブエージェントは除外される
+		wantCount = 1 // subagents with a parent_conversation_id are excluded
 	}
 	if len(metas) != wantCount {
 		t.Fatalf("ScanAll got %d metas, want %d: %+v", len(metas), wantCount, metas)

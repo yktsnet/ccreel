@@ -1,8 +1,8 @@
-// Package pathmap は、端末ごとに違うホームのパスと、ハブに置く端末に依らない形とを相互に変換する。
+// Package pathmap converts between home paths, which differ per device, and the device-independent form stored on the hub.
 //
-// ハブでは、プロジェクト名の先頭のホーム（-home-alice・-Users-alice）を "~" に、
-// jsonl の "cwd" の先頭のホーム（/home/alice・/Users/alice）を "~" に置き換えて持つ。
-// どの端末から push しても同じセッションは同じバイト列になるので、rsync が差分なしと判定できる。
+// On the hub, the leading home of a project name (-home-alice, -Users-alice) is stored as "~",
+// and so is the leading home of "cwd" in jsonl (/home/alice, /Users/alice).
+// The same session is the same bytes whichever device pushes it, so rsync can tell there is no difference.
 package pathmap
 
 import (
@@ -12,7 +12,7 @@ import (
 
 const token = "~"
 
-// EncodeDir は Claude Code がプロジェクト名を作るときと同じく、英数字以外を "-" に置き換える。
+// EncodeDir replaces non-alphanumerics with "-", as Claude Code does when making project names.
 func EncodeDir(path string) string {
 	b := []byte(path)
 	for i, c := range b {
@@ -23,10 +23,10 @@ func EncodeDir(path string) string {
 	return string(b)
 }
 
-// Mapper は1台の端末のホームを基準にした変換。
+// Mapper converts relative to one device's home.
 type Mapper struct {
-	home    string // 例: /home/alice
-	homeDir string // 例: -home-alice
+	home    string // e.g. /home/alice
+	homeDir string // e.g. -home-alice
 }
 
 func New(home string) Mapper {
@@ -34,8 +34,8 @@ func New(home string) Mapper {
 	return Mapper{home: home, homeDir: EncodeDir(home)}
 }
 
-// ProjectToHub はホームの下のプロジェクト名を "~" で始まる形にする。ホームの外のものはそのまま返す。
-// -home-alice2-x のように、ホームの名前で始まるだけの別のディレクトリは置き換えない。
+// ProjectToHub rewrites a project name under home to start with "~". Ones outside home are returned as is.
+// A different directory that merely starts with the home's name, like -home-alice2-x, is not replaced.
 func (m Mapper) ProjectToHub(name string) string {
 	if name == m.homeDir {
 		return token
@@ -46,7 +46,7 @@ func (m Mapper) ProjectToHub(name string) string {
 	return name
 }
 
-// ProjectFromHub は ProjectToHub の逆。
+// ProjectFromHub is the inverse of ProjectToHub.
 func (m Mapper) ProjectFromHub(name string) string {
 	if name == token {
 		return m.homeDir
@@ -59,19 +59,19 @@ func (m Mapper) ProjectFromHub(name string) string {
 
 var cwdKey = []byte(`"cwd":"`)
 
-// ContentToHub は jsonl の中の "cwd" のうち、ホームで始まるものを "~" で始まる形にする。
-// cwd 以外のパス（ツールの入出力など）は書き換えない。resume に要るのは cwd だけである。
+// ContentToHub rewrites "cwd" values in jsonl that start with home to start with "~".
+// Paths other than cwd (tool input/output etc.) are not rewritten. resume needs only cwd.
 func (m Mapper) ContentToHub(b []byte) []byte {
 	return replaceCWDPrefix(b, m.home, token)
 }
 
-// ContentFromHub は ContentToHub の逆。
+// ContentFromHub is the inverse of ContentToHub.
 func (m Mapper) ContentFromHub(b []byte) []byte {
 	return replaceCWDPrefix(b, token, m.home)
 }
 
-// replaceCWDPrefix は "cwd":"<from>" と "cwd":"<from>/..." の <from> を to に置き換える。
-// <from> の直後が " か / のときだけ置き換え、/home/alice2 のような別のパスには触れない。
+// replaceCWDPrefix replaces <from> with to in "cwd":"<from>" and "cwd":"<from>/...".
+// Replaces only when <from> is followed by " or /, leaving other paths such as /home/alice2 alone.
 func replaceCWDPrefix(b []byte, from, to string) []byte {
 	if !bytes.Contains(b, cwdKey) {
 		return b

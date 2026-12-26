@@ -32,7 +32,7 @@ func TestCandidates(t *testing.T) {
 	if len(paths) != 1 {
 		t.Errorf("got %v, want only the other session", paths)
 	}
-	// サブエージェント側にしか無い語では当たらない
+	// A word only on the subagent side does not match
 	paths, err = Candidates(fixtureDir, "callers of Parse")
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestSearch(t *testing.T) {
 	for _, h := range hits {
 		kinds = append(kinds, h.Kind)
 	}
-	// 既定ではツールの入出力を探さない
+	// Tool input/output is not searched by default
 	if len(hits) != 2 || kinds[0] != "prompt" || kinds[1] != "text" {
 		t.Errorf("default: got %v", kinds)
 	}

@@ -1,8 +1,8 @@
 # VHS demo: ccreel
-# 生成: リポルートで `vhs docs/demo/demo.tape`（go・fzf・bat が PATH に要る）
-# 示したいこと: 全部のリポの会話が1つの一覧に並び、`@app #417` と打つと絞り込まれ、Enter でその会話を resume する
-# 素材: docs/demo/gensessions が書く架空のセッション。claude の代わりに docs/demo/claude を起動する
-# 尺規範: 10秒前後
+# Generate: `vhs docs/demo/demo.tape` at the repo root (needs go, fzf and bat on PATH)
+# Shows: conversations from all repos in one list, narrowed by typing `@app #417`, resumed with Enter
+# Material: fictional sessions written by docs/demo/gensessions. docs/demo/claude is started instead of claude
+# Length: about 10 seconds
 
 Output docs/demo/demo.gif
 

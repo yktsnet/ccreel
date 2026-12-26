@@ -1,5 +1,5 @@
-// gensessions はデモ GIF 用に、架空のセッションを config dir の形で書き出す。
-// 一覧の更新からの経過（*3h・*1d など）が撮った日に合うよう、時刻は実行した時点から逆算する。
+// gensessions writes fictional sessions in config dir form for the demo GIF.
+// Times are computed back from the run time so the list's elapsed times (*3h, *1d etc.) fit the recording day.
 package main
 
 import (
@@ -91,7 +91,7 @@ func main() {
 	for i, s := range sessions {
 		id := uuid(s.title)
 		if i == 0 {
-			// README の例と同じ ID にそろえる
+			// match the ID in the README example
 			id = "1c0e662e" + id[8:]
 		}
 		cwd := "/home/alice/src/" + s.repo
@@ -130,7 +130,7 @@ func main() {
 	}
 }
 
-// uuid はタイトルから UUID の形の ID を作る。撮り直しても同じ ID になる
+// uuid makes a UUID-shaped ID from the title. Re-recording yields the same ID
 func uuid(title string) string {
 	h := sha256.Sum256([]byte(title))
 	x := fmt.Sprintf("%x", h[:16])

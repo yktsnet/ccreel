@@ -79,7 +79,7 @@ func TestShowMaxTotal(t *testing.T) {
 	if err := runShow([]string{"1111", "--max-total", "10"}, &out, &errw); err != nil {
 		t.Fatal(err)
 	}
-	// 1ターン目は上限を超えても出し、残りは止めたことを stderr で知らせる
+	// The first turn is printed even past the limit; that the rest was cut off is reported on stderr
 	if !strings.Contains(out.String(), "## turn 1") || strings.Contains(out.String(), "## turn 2") {
 		t.Errorf("stdout = %q", out.String())
 	}
@@ -94,7 +94,7 @@ func TestShowJSONMaxTotal(t *testing.T) {
 	if err := runShow([]string{"1111", "--json", "--max-total", "10"}, &out, &errw); err != nil {
 		t.Fatal(err)
 	}
-	// stdout の各行が JSON として読め、止めた知らせは stderr にだけ出る
+	// Every stdout line parses as JSON, and the cut-off notice goes only to stderr
 	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
 		if !json.Valid([]byte(line)) {
 			t.Errorf("non-JSON line on stdout: %q", line)
@@ -132,7 +132,7 @@ func TestListSkipsCurrentSession(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "22222222-2222-4222-8222-222222222222")
 	var out bytes.Buffer
-	// 22222222 は発言が1回なので、--all を付けて出るようにしておく
+	// 22222222 has one prompt, so pass --all to have it listed
 	if err := runList([]string{"--all"}, &out, &out); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestListHidesSinglePromptSessions(t *testing.T) {
 	if err := runList(nil, &out, &out); err != nil {
 		t.Fatal(err)
 	}
-	// 22222222 は発言が1回、11111111 は2回
+	// 22222222 has 1 prompt, 11111111 has 2
 	if strings.Contains(out.String(), "22222222") || !strings.Contains(out.String(), "11111111") {
 		t.Errorf("default list = %q, want 11111111 only", out.String())
 	}

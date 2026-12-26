@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 )
 
-// 一覧の組み立てを変えたら上げる。古い版が書いた行を、組み立て直さずに出さないため
+// Bump when list assembly changes, so rows written by an old version are not shown without reassembly
 const cacheVersion = 2
 
-// cached は jsonl 1本ぶんの Scan の結果。Headless は Meta の JSON に出さないので別に持つ
+// cached is the Scan result for one jsonl. Headless is not in Meta's JSON, so it is kept separately
 type cached struct {
 	Size     int64 `json:"size"`
 	ModNano  int64 `json:"mod"`
@@ -24,7 +24,7 @@ type cacheFile struct {
 	Entries map[string]cached `json:"entries"`
 }
 
-// exeKey は実行中のバイナリを識別する。nix run で新しい版を引くとストアのパスが変わり、書き直さずに古い行を捨てられる
+// exeKey identifies the running binary. A new version pulled by nix run changes the store path, discarding old rows without rewriting them
 func exeKey() string {
 	p, err := os.Executable()
 	if err != nil {
@@ -49,7 +49,7 @@ func loadCache(path, exe string) map[string]cached {
 	return c.Entries
 }
 
-// saveCache は別の名前に書いてから置き換える。並んで走った pick と list が書きかけを読まないため
+// saveCache writes under another name and renames, so parallel pick and list do not read a half-written file
 func saveCache(path, exe string, entries map[string]cached) {
 	b, err := json.Marshal(cacheFile{Version: cacheVersion, Exe: exe, Entries: entries})
 	if err != nil {
@@ -69,8 +69,8 @@ func saveCache(path, exe string, entries map[string]cached) {
 	}
 }
 
-// ScanAllCached は ScanAll と同じ一覧を返す。大きさと更新日時が前回と同じ jsonl は読み直さず、cachePath に残した結果を使う。
-// 履歴は数 GB になり、全部を読むと pick の一覧が出るまで数秒かかる。cachePath が空なら残さない。
+// ScanAllCached returns the same list as ScanAll. jsonl with unchanged size and mtime are not reread; results kept in cachePath are used.
+// History reaches several GB, and reading it all takes seconds before pick shows the list. Nothing is kept if cachePath is empty.
 func ScanAllCached(paths []string, cachePath string) []Meta {
 	if cachePath == "" {
 		return ScanAll(paths)
@@ -99,7 +99,7 @@ func ScanAllCached(paths []string, cachePath string) []Meta {
 		}
 		next[stale[i]] = cached{Size: fi.Size(), ModNano: fi.ModTime().UnixNano(), Meta: *m, Headless: m.Headless}
 	}
-	// 今回の paths に無くても、別の呼び方（ハブも読む list など）の行は、ファイルが残っていれば捨てない
+	// Rows from other kinds of calls (such as list, which also reads the hub) are kept while the file exists, even if not in these paths
 	for p, c := range old {
 		if _, ok := next[p]; ok {
 			continue

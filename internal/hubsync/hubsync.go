@@ -1,14 +1,14 @@
-// Package hubsync は、手元の config dir とハブとのあいだでセッションを運ぶ。
+// Package hubsync carries sessions between the local config dir and the hub.
 //
-// 手元とハブのあいだに、ハブと同じ形（pathmap で ~ に置き換えた形）の写しを1つ持つ（mirror）。
+// Between local and hub it keeps one copy in the hub's form (home replaced with ~ by pathmap): the mirror.
 //
-// 運ぶのはセッションの本体の jsonl だけである。
+// Only the session's main jsonl is carried.
 //
-//	push: config dir → mirror（手元の方が新しいものだけ変換して書く）→ rsync → ハブ
-//	pull: ハブ → rsync（直近 PullDays 日の分だけ）→ mirror → config dir（mirror の方が新しいものだけ戻して書く）
+//	push: config dir → mirror (converts and writes only what is newer locally) → rsync → hub
+//	pull: hub → rsync (only the last PullDays days) → mirror → config dir (converts back only what is newer in mirror)
 //
-// 書いたファイルには元の更新日時を付け直す。pull で運んだものは push のときに mirror と同じ日時・同じ中身になり、
-// rsync が差分なしと判定するので、送り返しが起きない。
+// Written files get the original mtime back. What pull brought has the same mtime and content as mirror at push time,
+// so rsync sees no difference and nothing is sent back.
 package hubsync
 
 import (
@@ -25,38 +25,38 @@ import (
 )
 
 type Options struct {
-	ConfigDir string // 手元の config dir（~/.claude など）
-	Home      string // 手元のホーム。ハブの形との変換に使う
-	Mirror    string // ハブと同じ形の写しの置き場。config dir ごとに分ける
+	ConfigDir string // local config dir (~/.claude etc.)
+	Home      string // local home. Used to convert to and from the hub form
+	Mirror    string // location of the copy in the hub's form. Separate per config dir
 	Hub       Hub
-	PullDays  int  // pull で運ぶ範囲。Claude Code の保持期間に合わせる
-	KeepDays  int  // ハブと mirror に残す期間。PullDays より長くする
-	Force     bool // 変わったものが無くてもハブへ送る（ハブを作り直したときなど）
+	PullDays  int  // range pull carries. Matches Claude Code's retention period
+	KeepDays  int  // how long hub and mirror keep sessions. Longer than PullDays
+	Force     bool // send to the hub even with no changes (e.g. after rebuilding the hub)
 }
 
-// Stats は運んだ件数。表示に使う。
+// Stats is the counts carried, for display.
 type Stats struct {
-	Staged      int  // push で mirror に書いた数
-	Sent        bool // push でハブへつないだか
-	Pruned      bool // push で古いものを消したか
-	Fetched     int  // pull でハブから取った数
-	Materialize int  // pull で config dir に書いた数
+	Staged      int  // number push wrote to mirror
+	Sent        bool // whether push connected to the hub
+	Pruned      bool // whether push deleted old ones
+	Fetched     int  // number pull fetched from the hub
+	Materialize int  // number pull wrote to the config dir
 }
 
-// ErrBusy は、同じ mirror を別の push か pull が使っているとき。タイマーと手動の実行が重なったときに返る。
+// ErrBusy means another push or pull is using the same mirror. Returned when a timer run and a manual run overlap.
 var ErrBusy = errors.New("another push or pull is running")
 
 const (
-	// push がハブへ送り終える前に失敗したことの印。次の push は、変わったものが無くても送り直す
+	// Marks that push failed before finishing the send to the hub. The next push resends even with no changes
 	pendingMark = ".push-pending"
-	// 最後に古いものを消した時刻。消すのは1日に1回で足りる
+	// Time old ones were last deleted. Deleting once a day is enough
 	pruneMark  = ".last-prune"
 	pruneEvery = 24 * time.Hour
 )
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// isSessionFile は "<project>/<uuid>.jsonl" の形かを見る。memory/ などセッション以外のものは運ばない。
+// isSessionFile checks for the "<project>/<uuid>.jsonl" form. Non-sessions such as memory/ are not carried.
 func isSessionFile(rel string) bool {
 	dir, file := filepath.Split(rel)
 	return dir != "" && !strings.Contains(strings.TrimSuffix(dir, "/"), "/") &&
@@ -69,9 +69,9 @@ func (o Options) mirrorProjects() string { return filepath.Join(o.Mirror, "proje
 
 func (o Options) localProjects() string { return filepath.Join(o.ConfigDir, "projects") }
 
-// Push は手元のセッションを mirror へ写し、ハブへ送り、ハブと mirror の古いものを消す。
-// 初回は手元のセッションが全部送られる（バックフィル）。
-// タイマーで毎分走らせる前提で、変わったものが無く、前回の送信も済んでいれば、ハブにはつながずに終える。
+// Push copies local sessions to mirror, sends them to the hub, and deletes old ones from hub and mirror.
+// The first run sends all local sessions (backfill).
+// Meant to run every minute on a timer: with no changes and the last send done, it exits without connecting to the hub.
 func Push(o Options) (Stats, error) {
 	var st Stats
 	unlock, err := lock(o.Mirror)
@@ -125,8 +125,8 @@ func exists(p string) bool {
 	return err == nil
 }
 
-// lock は mirror を1つの push か pull にだけ使わせる。待たずに ErrBusy を返す。
-// 初回の push は数分かかるので、そのあいだに開いた picker を待たせないため。
+// lock lets only one push or pull use the mirror. Returns ErrBusy without waiting,
+// so a picker opened during the first push, which takes minutes, is not kept waiting.
 func lock(mirror string) (func(), error) {
 	if err := os.MkdirAll(mirror, 0o755); err != nil {
 		return nil, err
@@ -145,7 +145,7 @@ func lock(mirror string) (func(), error) {
 	return func() { f.Close() }, nil
 }
 
-// Pull はハブから直近 PullDays 日の分を mirror へ取り、手元の config dir へ戻す。
+// Pull fetches the last PullDays days from the hub into mirror and restores them into the local config dir.
 func Pull(o Options) (Stats, error) {
 	var st Stats
 	unlock, err := lock(o.Mirror)
@@ -160,8 +160,8 @@ func Pull(o Options) (Stats, error) {
 	if err := os.MkdirAll(o.mirrorProjects(), 0o755); err != nil {
 		return st, err
 	}
-	// ハブの方が新しいものだけを rsync に渡す。手元で作業中のセッションは写しの方が新しく、渡しても rsync --update が飛ばすだけになる。
-	// 何も無ければ rsync を起動しない
+	// Pass rsync only what is newer on the hub. For a session in progress locally the copy is newer, and rsync --update would just skip it.
+	// With nothing to fetch, rsync is not started
 	var fetch, all []string
 	for _, f := range remote {
 		all = append(all, f.Path)
@@ -188,13 +188,13 @@ func Pull(o Options) (Stats, error) {
 	return st, nil
 }
 
-// stage は手元の方が新しいセッションを、ハブの形に変えて mirror へ書く。
-// 付属物（<uuid>/ の subagents・tool-results・workflows）は運ばない。resume に要るのは本体の jsonl だけで、
-// 付属物は本体と同じくらいの容量を占める。
+// stage converts sessions newer locally to the hub form and writes them to mirror.
+// Attachments (subagents, tool-results, workflows under <uuid>/) are not carried. resume needs only the main jsonl,
+// and attachments take about as much space as the main files.
 func stage(o Options, m pathmap.Mapper) (int, error) {
 	root := o.localProjects()
 	n := 0
-	// ハブと mirror から消える古さのものを運ぶと、消しては送り直すことを毎日くり返す
+	// Carrying ones old enough to be pruned from hub and mirror would mean deleting and resending them every day
 	cutoff := time.Now().Add(-time.Duration(o.KeepDays) * 24 * time.Hour)
 	projects, err := os.ReadDir(root)
 	if err != nil {
@@ -231,7 +231,7 @@ func stage(o Options, m pathmap.Mapper) (int, error) {
 	return n, nil
 }
 
-// materialize は mirror のセッション1本を、手元の形に戻して config dir へ書く。
+// materialize converts one session in mirror back to the local form and writes it to the config dir.
 func materialize(o Options, m pathmap.Mapper, rel string) (int, error) {
 	hubProject, rest, _ := strings.Cut(rel, "/")
 	src := filepath.Join(o.mirrorProjects(), hubProject, rest)
@@ -239,8 +239,8 @@ func materialize(o Options, m pathmap.Mapper, rel string) (int, error) {
 	return copyTree(src, dst, m.ContentFromHub)
 }
 
-// copyTree は src を dst へ写す。dst の方が新しいか同じ日時のファイルは飛ばす。
-// .jsonl には conv を通し、それ以外はそのまま写す。書いたファイルには src の更新日時を付ける。
+// copyTree copies src to dst. Files where dst is newer or has the same mtime are skipped.
+// .jsonl goes through conv; others are copied as is. Written files get src's mtime.
 func copyTree(src, dst string, conv func([]byte) []byte) (int, error) {
 	n := 0
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
@@ -275,7 +275,7 @@ func copyTree(src, dst string, conv func([]byte) []byte) (int, error) {
 	return n, err
 }
 
-// Claude Code が開いているセッションへ途中まで書いた状態を見せないよう、一時ファイルから rename する。
+// Rename from a temp file so a session Claude Code has open is never seen half-written.
 func writeAtomic(path string, b []byte, mtime time.Time) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -298,7 +298,7 @@ func writeAtomic(path string, b []byte, mtime time.Time) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// pruneLocal は mirror に対して Hub.prune と同じ規則で消す。
+// pruneLocal deletes from mirror by the same rule as Hub.prune.
 func pruneLocal(projects string, days int) error {
 	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 	dirs, err := os.ReadDir(projects)
@@ -330,7 +330,7 @@ func pruneLocal(projects string, days int) error {
 				return err
 			}
 		}
-		// 空になったときだけ消える
+		// removed only once empty
 		os.Remove(dir)
 	}
 	return nil

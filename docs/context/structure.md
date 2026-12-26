@@ -1,26 +1,26 @@
-# 構成
+# Structure
 
 ```
-cmd/ccreel/main.go          サブコマンドの振り分けと出力（表 / JSON Lines）。上限と切り詰めの表示もここで行う
-internal/session/           jsonl の読み出し
-  session.go                  Discover（セッションを探す）・Find（UUID の先頭から引く）・Scan（一覧の1行を組み立てる）・ScanAll
-  cache.go                    ScanAllCached（大きさと更新日時が前回と同じ jsonl は読まず、残した結果を使う）
-  transcript.go               ReadTurns（セッションをターンに分ける）
-  search.go                   Candidates（rg で候補を絞る）・Search（新しい順に読んで当たった箇所を返す）
-internal/pathmap/           プロジェクト名と jsonl の "cwd" の先頭のホームを、端末の形と `~` の形で相互に変換する
-internal/finder/            言葉からセッションを探して順位を付ける（find と、言葉を渡した pick が使う）
-internal/hubsync/           push・pull とハブの古いセッションの削除
-  hub.go                      ハブ（host:path か手元のディレクトリ）への rsync と、ハブの側で走らせる sh のスクリプト
-  hubsync.go                  Push・Pull。運ぶのはセッション本体の jsonl だけ。手元とハブのあいだに、ハブと同じ形の写し（mirror）を持つ
-internal/picker/            fzf で選ばせる（Pick）・一覧の1行と更新からの経過の表示（Line・Ago）・resume の前に移るディレクトリを決める（ResumeDir）・画面を消して claude を exec する（Resume）・tmux の新しいウィンドウで claude を開く（OpenWindow）
-skills/ccreel/SKILL.md      利用者が Claude Code に入れる skill。どの場面でどのサブコマンドを呼ぶかを書く（本文は英語）
-testdata/projects/          架空のセッションで作った fixture。付属物（subagents/）と発言の無いセッションを含む
-docs/demo/                  README の GIF（demo.tape で撮る）。gensessions が架空のセッションを書き、claude の代わりに docs/demo/claude を起動する
-.github/workflows/ci.yml    go vet と go test
-flake.nix                   Nix のパッケージ。fzf・rg・rsync・ssh を PATH の後ろに足し、skill を share/ccreel/skills/ に置く
+cmd/ccreel/main.go          subcommand dispatch and output (table / JSON Lines). Limits and truncation notices are done here too
+internal/session/           jsonl reading
+  session.go                  Discover (finds sessions), Find (looks up by leading UUID), Scan (builds one list row), ScanAll
+  cache.go                    ScanAllCached (does not read jsonl with unchanged size and mtime; uses the kept result)
+  transcript.go               ReadTurns (splits a session into turns)
+  search.go                   Candidates (narrows candidates with rg), Search (reads newest first and returns matched places)
+internal/pathmap/           converts the leading home of project names and jsonl "cwd" between the device form and the `~` form
+internal/finder/            finds sessions from a query and ranks them (used by find, and by pick when given a query)
+internal/hubsync/           push, pull and deletion of old sessions on the hub
+  hub.go                      rsync to the hub (host:path or a local directory), and the sh scripts run on the hub side
+  hubsync.go                  Push, Pull. Carries only the session's main jsonl. Keeps a copy in the hub's form (mirror) between local and hub
+internal/picker/            chooses with fzf (Pick), shows a list row and time since update (Line, Ago), decides the directory to move to before resume (ResumeDir), clears the screen and execs claude (Resume), opens claude in a new tmux window (OpenWindow)
+skills/ccreel/SKILL.md      the skill users install into Claude Code. Says which subcommand to call in which situation (body in English)
+testdata/projects/          fixtures made from fictional sessions. Includes attachments (subagents/) and a session with no prompts
+docs/demo/                  the README GIF (recorded with demo.tape). gensessions writes fictional sessions, and docs/demo/claude is started instead of claude
+.github/workflows/ci.yml    go vet and go test
+flake.nix                   the Nix package. Appends fzf, rg, rsync and ssh to PATH, and puts the skill in share/ccreel/skills/
 ```
 
-## データの流れ
+## Data flow
 
 ```
 <config dir>/projects/*/*.jsonl
@@ -28,44 +28,43 @@ flake.nix                   Nix のパッケージ。fzf・rg・rsync・ssh を 
   ├─ Find → ReadTurns → []Turn          → show / outline
   ├─ Candidates(rg) → Search            → search
   ├─ ParseQuery → collect(rg) → score → decide → find
-  └─ pull → Discover（言葉があれば finder の順位）→ ScanAllCached → fzf → Find → ResumeDir → claude --resume → pick
-                                                                  （2本目からは tmux new-window）
+  └─ pull → Discover (finder ranking when there is a query) → ScanAllCached → fzf → Find → ResumeDir → claude --resume → pick
+                                                                  (from the second on, tmux new-window)
 
-push: <config dir>/projects → mirror（ContentToHub）→ rsync → <hub>/<config dir 名>/projects
-pull: <hub>/<config dir 名>/projects → rsync（直近30日）→ mirror → <config dir>/projects（ContentFromHub）
+push: <config dir>/projects → mirror (ContentToHub) → rsync → <hub>/<config dir name>/projects
+pull: <hub>/<config dir name>/projects → rsync (last 30 days) → mirror → <config dir>/projects (ContentFromHub)
 ```
 
-履歴は数 GB になり、全部を読むと一覧が出るまで数秒かかる。そのため `list` と `pick`（言葉なし）は、jsonl ごとの一覧の1行を `$XDG_CACHE_HOME/ccreel/meta.json` に残し、大きさと更新日時が前回と同じものは読み直さない。実行中のバイナリが変わったら全部を捨てて読み直す。
+History reaches several GB, and reading it all takes seconds before the list appears. So `list` and `pick` (without a query) keep one list row per jsonl in `$XDG_CACHE_HOME/ccreel/meta.json` and do not reread those with unchanged size and mtime. When the running binary changes, everything is discarded and reread.
 
-mirror は既定で `$XDG_CACHE_HOME/ccreel/<config dir 名>` に置く。mirror に書いたファイルには元の更新日時を付け直す。
-pull で運んだものを push しても、rsync が差分なしと判定するためである。
+The mirror is by default at `$XDG_CACHE_HOME/ccreel/<config dir name>`. Files written to the mirror get the original mtime back,
+so that pushing what pull brought makes rsync judge there is no difference.
 
-push はタイマーから毎分呼ばれる前提で作っている。変わったセッションが無く、前回の送信も済んでいれば、ハブにはつながずに終える。
-送れなかった変更は mirror の `.push-pending` に記録しておき、次の push で送り直す。ハブと mirror から更新後40日を過ぎたセッションを消すのは1日に1回で、
-最後に消した時刻を `.last-prune` に残す。push と pull は mirror の `.lock` で排他し、重なったときは待たずに止める。
-pull は、ハブの一覧を更新日時つきで取り、手元の mirror よりハブの方が新しいものだけを rsync する。新しいものが無ければ rsync を起動せず、ssh 1回で終わる。
+push is built to be called every minute by a timer. If no session changed and the last send is done, it finishes without connecting to the hub.
+Changes that could not be sent are recorded in the mirror's `.push-pending` and resent on the next push. Sessions more than 40 days past their last update are deleted from the hub and mirror once a day,
+and the last deletion time is kept in `.last-prune`. push and pull are mutually excluded by the mirror's `.lock`; on overlap they stop without waiting.
+pull fetches the hub's listing with mtimes and rsyncs only what is newer on the hub than the local mirror. With nothing new, rsync is not started and it finishes with a single ssh.
 
-picker の右のペインには `ccreel preview <id>` が出す Markdown を表示し、bat があれば色を付ける。fzf は全画面で開く。更新からの経過は、24時間以内は `*12m`・`*3h` のような経過時間（1分未満は `*now`）、それより前は24時間ごとに数えた日数で9日前まで `*1d`（24〜48時間前）の形で出す。`@リポ`・`#番号` と同じく、この形を入力して一覧を絞り込める。
+The picker's right pane shows the Markdown that `ccreel preview <id>` emits, colored if bat is present. fzf opens full screen. Time since update is shown within 24 hours as elapsed time such as `*12m` or `*3h` (`*now` under 1 minute), and before that as a day count in 24-hour units up to 9 days in the form `*1d` (24 to 48 hours ago). Like `@repo` and `#number`, typing this form narrows the list.
 
-引数なしの `ccreel` は `pick` と同じ。pick は `CCREEL_CONFIG_DIRS` の config dir をまとめて一覧に出し、config dir ごとに pull する。
-pull は、ハブが設定されていて `--no-pull` を付けていないときだけ行う。pull に失敗しても、手元のセッションで一覧を出す。
-fzf では Tab で複数を選べる。1本目はいまのペインで、2本目からは tmux の新しいウィンドウで resume する。tmux の外では1本目だけを開く。
+`ccreel` with no arguments is the same as `pick`. pick lists the config dirs in `CCREEL_CONFIG_DIRS` together and pulls per config dir.
+pull runs only when a hub is configured and `--no-pull` is not given. Even if pull fails, the list is shown from local sessions.
+In fzf, Tab selects several. The first resumes in the current pane and from the second on in new tmux windows. Outside tmux only the first is opened.
 
-一覧には、`claude -p` で動かしたセッション（jsonl の `entrypoint` が `sdk-cli`）を出さない。
-`list` と `pick` は、発言が1回のセッションも既定で外し、`--all` で出す。言葉で探す `find` と `search` は外さない。
-リポは起動した場所の cwd から決める。ホームで起動したセッションだけは、最後の cwd から決める。resume で移る先は最後の cwd である。
+The list does not show sessions run with `claude -p` (jsonl `entrypoint` is `sdk-cli`).
+`list` and `pick` also exclude sessions with a single prompt by default; `--all` shows them. `find` and `search`, which search by words, do not exclude them.
+The repo is decided from the cwd where it was launched. Only for sessions launched in home is it decided from the last cwd. The place resume moves to is the last cwd.
 
-config dir は `--config-dir`、無ければ `CLAUDE_CONFIG_DIR`、それも無ければ `~/.claude` を使う。
-`push`・`pull` 以外のサブコマンドは、`CCREEL_CONFIG_DIRS`（コロン区切り）の config dir も探す。
+The config dir is `--config-dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+Subcommands other than `push` and `pull` also search the config dirs in `CCREEL_CONFIG_DIRS` (colon-separated).
 
-`CCREEL_HUB` が手元のディレクトリのとき（ハブを置いたサーバー）、`list`・`find`・`search`・`show`・`outline` は `<hub>/<config dir 名>/projects` も読む。
-手元の config dir を先に並べ、両方にある会話は手元の方を使う。`pick`・`resume` はハブを読まない。
+When `CCREEL_HUB` is a local directory (the server hosting the hub), `list`, `find`, `search`, `show` and `outline` also read `<hub>/<config dir name>/projects`.
+Local config dirs come first, and a conversation present in both uses the local one. `pick` and `resume` do not read the hub.
 
-`find` は、Issue 番号の一致（100）、タイトルの一致（語ごとに30）、本文の当たり（語ごとに、語を含む発言と応答の数の対数で最大20）、
-全部の語に当たったとき（15）、find を呼んだ場所と同じリポのとき（10）、新しさ（最大5）を足して点にする。1位が2位の1.5倍以上で、かつ20点以上離れていれば
-`decided` にする。番号はツールの出力の数字にも当たり、候補が数百本になることがある。全部を読むと遅いので、rg の当たりで仮の順位を付け、上位40本に絞って読む。
-`@リポ` での絞り込みと、いまのセッションを外す処理は、40本に絞る前に行う。本文の点は読むときに発言と応答の文章だけで数え直す。
+`find` scores by adding an Issue number match (100), a title match (30 per word), body hits (per word, up to 20 by the log of the number of prompts and responses containing the word),
+all words matching (15), the same repo as where find was called (10) and recency (up to 5). If first is at least 1.5x second and at least 20 points ahead,
+it is `decided`. Numbers also match digits in tool output, so there can be hundreds of candidates. Reading all is slow, so rank provisionally by rg hits and read only the top 40.
+Narrowing by `@repo` and excluding the current session happen before cutting to 40. The body score is recounted while reading, from prompt and response text only.
 
-**ターン**は、人の発言1つと、次の発言の前までの応答をまとめた単位である。`show --turns` と `search` の `turn` は、ターンの番号を指す。
-`show` と `search` は既定でツールの入出力を出さない（`--tools` で出す）。上限で止めたときは、その旨を stderr に書き、stdout の JSON Lines には混ぜない。
-
+A **turn** is the unit of one prompt from a person and the responses up to the next prompt. `show --turns` and the `turn` of `search` refer to turn numbers.
+`show` and `search` do not print tool input/output by default (`--tools` prints it). When stopped by a limit, say so on stderr and do not mix it into the JSON Lines on stdout.

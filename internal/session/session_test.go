@@ -40,7 +40,7 @@ func TestScan(t *testing.T) {
 			t.Errorf("%s = %q, want %q", c.name, c.got, c.want)
 		}
 	}
-	// isMeta・tool_result・サブエージェントの発言は数えない
+	// isMeta, tool_result and subagent prompts are not counted
 	if m.Prompts != 2 {
 		t.Errorf("Prompts = %d, want 2", m.Prompts)
 	}
@@ -59,7 +59,7 @@ func TestScanAllOrderAndEmpty(t *testing.T) {
 	for _, m := range metas {
 		ids = append(ids, m.ID[:8])
 	}
-	// 発言の無い 33333333 は落ち、新しい順に並ぶ
+	// 33333333, which has no prompt, is dropped; the order is newest first
 	if len(ids) != 2 || ids[0] != "22222222" || ids[1] != "11111111" {
 		t.Errorf("got %v, want [22222222 11111111]", ids)
 	}
@@ -68,16 +68,16 @@ func TestScanAllOrderAndEmpty(t *testing.T) {
 func TestRepoNameAndIssue(t *testing.T) {
 	cases := []struct{ branch, cwd, repo, issue string }{
 		{"task/417-s3-journal-store", "/home/a/src/invoice/.claude/worktrees/417-s3-journal-store", "invoice", "417"},
-		// 祖先へ書き換えられた記録は worktree の置き場そのものを指す
+		// a record rewritten to an ancestor points at the worktree holding directory itself
 		{"task/749-month-picker", "/home/a/src/invoice/.claude/worktrees", "invoice", "749"},
 		{"feat/picker", "/home/a/src/ccreel/.claude/worktrees/882-manual-run", "ccreel", "882"},
 		{"day/2026-10-08-accdb-extract", "/home/a/src/invoice", "invoice", ""},
 		{"main", "/home/a/src/demo", "demo", ""},
-		// リポの隣の <リポ>.wt/<名前> に作る worktree
+		// a worktree made in <repo>.wt/<name> next to the repo
 		{"claude/61-works-tag", "/home/a/src/site.wt/61-works-tag", "site", "61"},
 		{"", "/home/a/src/site.wt/61-works-tag/web", "site", "61"},
 		{"", "/home/a/src/site.wt", "site", ""},
-		// .wt だけの名前や、途中に .wt を含むだけの名前はそのまま
+		// a name that is only .wt, or merely contains .wt midway, is left as is
 		{"main", "/home/a/src/.wt", ".wt", ""},
 		{"main", "/home/a/src/my.wtf", "my.wtf", ""},
 		{"", "", "", ""},
@@ -92,7 +92,7 @@ func TestRepoNameAndIssue(t *testing.T) {
 	}
 }
 
-// writeSession は架空のセッションを projects/<project>/<id>.jsonl に書き、更新日時を mtime に揃える。
+// writeSession writes a fictional session to projects/<project>/<id>.jsonl and sets its mtime to mtime.
 func writeSession(t *testing.T, dir, project, id string, mtime time.Time, lines ...string) string {
 	t.Helper()
 	p := filepath.Join(dir, "projects", project, id+".jsonl")
@@ -128,7 +128,7 @@ func TestScanAllSkipsHeadless(t *testing.T) {
 
 func TestScanPrefersCustomTitle(t *testing.T) {
 	dir := t.TempDir()
-	// /rename のあとにも ai-title は付け直される
+	// ai-title is added again even after /rename
 	p := writeSession(t, dir, "-src-a", "aaaaaaaa-0000-4000-8000-000000000003", time.Now(),
 		userLine("/src/a", "2026-03-01T09:00:00Z", "hello", ""),
 		`{"type":"ai-title","aiTitle":"Greet the user"}`,
@@ -176,7 +176,7 @@ func TestRepoComesFromWhereTheSessionStarted(t *testing.T) {
 		userLine("/src/demo", "2026-03-01T10:00:00Z", "then cd to demo", ""))
 	cases := []struct{ path, repo, cwd string }{
 		{moved, "work", "/src/dotfiles"},
-		// ホームで起動したものは、移った先のリポを使う
+		// one started in home uses the repo it moved to
 		{fromHome, "demo", "/src/demo"},
 	}
 	for _, c := range cases {
@@ -192,8 +192,8 @@ func TestRepoComesFromWhereTheSessionStarted(t *testing.T) {
 
 func TestIssueSurvivesReturnToMain(t *testing.T) {
 	dir := t.TempDir()
-	// worktree で Issue の作業をし、PR を出して worktree を消したあと、元のチェックアウトの main に戻ったセッション。
-	// 途中で2つの Issue を扱ったら、最後に現れた番号を使う
+	// A session that did Issue work in a worktree, opened the PR, removed the worktree and returned to main in the original checkout.
+	// If it handled two Issues along the way, the last number seen is used
 	p := writeSession(t, dir, "-src-app", "dddddddd-0000-4000-8000-000000000001", time.Now(),
 		userLine("/src/app", "2026-03-01T09:00:00Z", "start", `"gitBranch":"main",`),
 		userLine("/src/app/.claude/worktrees/12-setup", "2026-03-01T09:30:00Z", "first issue", `"gitBranch":"claude/12-setup",`),
@@ -221,7 +221,7 @@ func TestScanAllTermsCountsConversationOnly(t *testing.T) {
 	if len(metas) != 1 {
 		t.Fatalf("got %d metas", len(metas))
 	}
-	// 発言と文章の応答の2つ。ツールの入出力・添付・サブエージェント側は数えない
+	// Two: the prompt and the text response. Tool input/output, attachments and the subagent side are not counted
 	if got := metas[0].Hits; got["wireguard"] != 2 || got["absent"] != 0 {
 		t.Errorf("Hits = %v, want wireguard:2", got)
 	}
@@ -260,11 +260,11 @@ func TestScanAllCachedMatchesAndRefreshes(t *testing.T) {
 	if _, err := os.Stat(cache); err != nil {
 		t.Fatalf("cache not written: %v", err)
 	}
-	// 2回目は残した結果から同じ一覧を出す
+	// The second time, the same list comes from the kept results
 	if got := ids(ScanAllCached(paths, cache)); got != want {
 		t.Fatalf("cached run: got %s, want %s", got, want)
 	}
-	// 追記されたセッションは読み直す
+	// An appended session is reread
 	target := paths[0]
 	before := ScanAll([]string{target})
 	if len(before) == 0 {
@@ -285,7 +285,7 @@ func TestScanAllCachedMatchesAndRefreshes(t *testing.T) {
 	if !found {
 		t.Fatal("appended session was not rescanned")
 	}
-	// 大きさが同じで更新日時だけが変わったセッションも読み直す
+	// A session with the same size but changed mtime is reread too
 	b, err := os.ReadFile(target)
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func TestScanAllCachedMatchesAndRefreshes(t *testing.T) {
 	if !found {
 		t.Fatal("session with only a new mtime was not rescanned")
 	}
-	// 消したセッションは出さない
+	// Deleted sessions are not shown
 	os.Remove(target)
 	for _, m := range ScanAllCached(paths, cache) {
 		if m.Path == target {

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Turn は人の発言1つと、次の発言までの応答のまとまり。show・outline・search の単位。
+// Turn is one prompt from a person plus the responses up to the next. The unit of show, outline and search.
 type Turn struct {
 	Index    int       `json:"turn"`
 	Time     time.Time `json:"time"`
@@ -15,14 +15,14 @@ type Turn struct {
 	Messages []Message `json:"messages,omitempty"`
 }
 
-// Message は応答の1片。Kind は text・tool_use・tool_result のどれか。
+// Message is one piece of a response. Kind is text, tool_use or tool_result.
 type Message struct {
 	Kind string `json:"kind"`
 	Tool string `json:"tool,omitempty"`
 	Text string `json:"text"`
 }
 
-// FinalText はそのターンの最後の文章の応答。ツールの往復を除いた結論にあたる。
+// FinalText is the turn's last text response: the conclusion, without the tool round trips.
 func (t Turn) FinalText() string {
 	for i := len(t.Messages) - 1; i >= 0; i-- {
 		if t.Messages[i].Kind == "text" {
@@ -42,7 +42,7 @@ type block struct {
 	Content   json.RawMessage `json:"content"`
 }
 
-// ReadTurns はセッション1本をターンに分ける。最初の発言より前の応答は捨てる。
+// ReadTurns splits one session into turns. Responses before the first prompt are discarded.
 func ReadTurns(path string) ([]Turn, error) {
 	if isAgyTranscript(path) {
 		return readAgyTurns(path)
@@ -107,7 +107,7 @@ func contentBlocks(raw json.RawMessage) []block {
 	return blocks
 }
 
-// tool_result の content は文字列のことも、text ブロックの配列のこともある。
+// tool_result content can be a string or an array of text blocks.
 func resultText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -126,7 +126,7 @@ func resultText(raw json.RawMessage) string {
 	return strings.TrimSpace(strings.Join(parts, "\n"))
 }
 
-// ツールの入力は、何を対象にしたかが分かる代表のフィールドだけを出す。無ければ JSON のまま返す。
+// For tool input, show only a representative field that tells what it acted on. Otherwise return the JSON as is.
 func toolInput(raw json.RawMessage) string {
 	var in map[string]any
 	if json.Unmarshal(raw, &in) != nil {

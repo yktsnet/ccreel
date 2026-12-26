@@ -15,7 +15,7 @@ func TestProjectRoundTrip(t *testing.T) {
 		{"-home-alice-src-demo", "~-src-demo"},
 		{"-home-alice", "~"},
 		{"-home-alice--claude-worktrees-x", "~--claude-worktrees-x"},
-		// ホームの外と、ホームの名前で始まるだけの別のディレクトリはそのまま
+		// Outside home, or a different directory that merely starts with the home's name: unchanged
 		{"-home-alice2-src", "-home-alice2-src"},
 		{"-tmp-scratch", "-tmp-scratch"},
 	}
@@ -27,7 +27,7 @@ func TestProjectRoundTrip(t *testing.T) {
 			t.Errorf("ProjectFromHub(%q) = %q, want %q", c.hub, got, c.local)
 		}
 	}
-	// macOS で push したものを Linux で pull する
+	// Pushed on macOS, pulled on Linux
 	if got := linux.ProjectFromHub(mac.ProjectToHub("-Users-alice-src-demo")); got != "-home-alice-src-demo" {
 		t.Errorf("mac → linux = %q", got)
 	}
@@ -57,7 +57,7 @@ func TestContentRoundTrip(t *testing.T) {
 	if got := string(linux.ContentFromHub([]byte(hub))); got != onLinux {
 		t.Errorf("ContentFromHub:\n%s\nwant\n%s", got, onLinux)
 	}
-	// pull したものを push し直すと、ハブの中身と同じバイト列に戻る
+	// Pushing back what was pulled returns the same bytes as on the hub
 	if got := string(linux.ContentToHub([]byte(onLinux))); got != hub {
 		t.Errorf("re-push differs from hub:\n%s", got)
 	}
