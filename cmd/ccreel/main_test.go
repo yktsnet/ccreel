@@ -10,6 +10,10 @@ import (
 	"github.com/yktsnet/ccreel/internal/session"
 )
 
+// Guarantee: show --turns 3 selects only the third turn.
+// Guarantee: show --turns 2-4 selects the second through fourth turns.
+// Guarantee: show --last N narrows the selected turns to the last N of them.
+// Guarantee: show --turns rejects a non-numeric spec and a reversed range with an error.
 func TestSelectTurns(t *testing.T) {
 	var turns []session.Turn
 	for i := 1; i <= 6; i++ {
@@ -49,6 +53,7 @@ func TestSelectTurns(t *testing.T) {
 	}
 }
 
+// Guarantee: A truncated message ends with … [truncated N chars], which states the number of characters dropped.
 func TestTruncate(t *testing.T) {
 	if got := truncate("あいうえお", 3); got != "あいう… [truncated 2 chars]" {
 		t.Errorf("truncate = %q", got)
@@ -58,6 +63,7 @@ func TestTruncate(t *testing.T) {
 	}
 }
 
+// Guarantee: show treats flags placed after the session ID, as in show <id> --final --json --last 1, the same as flags placed before it.
 func TestShowFlagsAfterID(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	var out, errw bytes.Buffer
@@ -73,6 +79,8 @@ func TestShowFlagsAfterID(t *testing.T) {
 	}
 }
 
+// Guarantee: When the total number of output characters exceeds --max-total, show prints only the first turn and stops.
+// Guarantee: When show stops because of --max-total, it writes the number of remaining turns and the next turn number to stderr.
 func TestShowMaxTotal(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	var out, errw bytes.Buffer
@@ -88,6 +96,7 @@ func TestShowMaxTotal(t *testing.T) {
 	}
 }
 
+// Guarantee: When show --json stops because of --max-total, it does not mix the stop notice into the JSON Lines on stdout.
 func TestShowJSONMaxTotal(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	var out, errw bytes.Buffer
@@ -105,6 +114,7 @@ func TestShowJSONMaxTotal(t *testing.T) {
 	}
 }
 
+// Guarantee: pick and resume pass the arguments written after -- to claude unchanged.
 func TestSplitPassthrough(t *testing.T) {
 	own, rest := splitPassthrough([]string{"fzf", "--no-pull", "--", "--model", "x"})
 	if fmt.Sprint(own) != "[fzf --no-pull]" || fmt.Sprint(rest) != "[--model x]" {
@@ -112,6 +122,7 @@ func TestSplitPassthrough(t *testing.T) {
 	}
 }
 
+// Guarantee: resume sets CLAUDE_CONFIG_DIR in the environment it passes to claude to only the single selected config dir.
 func TestClaudeEnvReplacesConfigDir(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "/old")
 	n := 0
@@ -128,6 +139,8 @@ func TestClaudeEnvReplacesConfigDir(t *testing.T) {
 	}
 }
 
+// Guarantee: list leaves out the session in CLAUDE_CODE_SESSION_ID (the Claude Code that is calling it).
+// Guarantee: list --include-current also prints the session in CLAUDE_CODE_SESSION_ID.
 func TestListSkipsCurrentSession(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "22222222-2222-4222-8222-222222222222")
@@ -148,6 +161,7 @@ func TestListSkipsCurrentSession(t *testing.T) {
 	}
 }
 
+// Guarantee: list --repo filters by exact match of the repository name.
 func TestListRepoIsExact(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	for repo, want := range map[string]bool{"demo": true, "dem": false} {
@@ -161,6 +175,8 @@ func TestListRepoIsExact(t *testing.T) {
 	}
 }
 
+// Guarantee: list --issue, given either 12 or #12, filters to only the sessions with that Issue number.
+// Guarantee: list --json prints issue on each line.
 func TestListIssue(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	for issue, want := range map[string]bool{"12": true, "#12": true, "1": false} {
@@ -174,6 +190,8 @@ func TestListIssue(t *testing.T) {
 	}
 }
 
+// Guarantee: list leaves out sessions with one prompt by default.
+// Guarantee: list --all also prints sessions with one prompt.
 func TestListHidesSinglePromptSessions(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")

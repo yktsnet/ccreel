@@ -10,6 +10,7 @@ import (
 
 const fixtureDir = "../../testdata"
 
+// Guarantee: The session list contains only the sessions directly under projects and does not contain attachments such as <uuid>/subagents/.
 func TestDiscoverSkipsAttachments(t *testing.T) {
 	paths, err := Discover(fixtureDir)
 	if err != nil {
@@ -20,6 +21,9 @@ func TestDiscoverSkipsAttachments(t *testing.T) {
 	}
 }
 
+// Guarantee: A session list row holds the title, the first prompt (a slash command in the form it was typed), the last cwd, the repository, the branch, the Issue number, the number of prompts, and the first and last times.
+// Guarantee: The prompt count in the session list does not include isMeta, tool_result, or subagent prompts.
+// Guarantee: The title in a session list row is the last title given by Claude Code if there is no name given with /rename.
 func TestScan(t *testing.T) {
 	m, err := Scan(filepath.Join(fixtureDir, "projects", "-home-alice-src-demo", "11111111-1111-4111-8111-111111111111.jsonl"))
 	if err != nil {
@@ -52,6 +56,8 @@ func TestScan(t *testing.T) {
 	}
 }
 
+// Guarantee: The session list is ordered newest first.
+// Guarantee: The session list does not contain sessions without any prompt.
 func TestScanAllOrderAndEmpty(t *testing.T) {
 	paths, _ := Discover(fixtureDir)
 	metas := ScanAll(paths)
@@ -65,6 +71,10 @@ func TestScanAllOrderAndEmpty(t *testing.T) {
 	}
 }
 
+// Guarantee: The repository name in a session list row is taken from the end of the cwd.
+// Guarantee: The repository name in a session list row is the name of the original repository when the cwd is inside a worktree (.claude/worktrees/… and <repo>.wt/…) or is the directory that holds worktrees itself.
+// Guarantee: The Issue number in a session list row is taken from a branch name such as task/417-… or from the worktree name.
+// Guarantee: The Issue number in a session list row is a number only when the digits are immediately followed by - and letters, and a date such as day/2026-10-08 does not become a number.
 func TestRepoNameAndIssue(t *testing.T) {
 	cases := []struct{ branch, cwd, repo, issue string }{
 		{"task/417-s3-journal-store", "/home/a/src/invoice/.claude/worktrees/417-s3-journal-store", "invoice", "417"},
@@ -112,6 +122,7 @@ func userLine(cwd, ts, text, extra string) string {
 	return `{"type":"user","cwd":"` + cwd + `","timestamp":"` + ts + `",` + extra + `"message":{"role":"user","content":"` + text + `"}}`
 }
 
+// Guarantee: The session list does not contain sessions run with claude -p (entrypoint is sdk-cli).
 func TestScanAllSkipsHeadless(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
@@ -126,6 +137,8 @@ func TestScanAllSkipsHeadless(t *testing.T) {
 	}
 }
 
+// Guarantee: The title in a session list row is the last name given with /rename, if there is one.
+// Guarantee: The title in a session list row stays the name given with /rename even when Claude Code retitles the session after the /rename.
 func TestScanPrefersCustomTitle(t *testing.T) {
 	dir := t.TempDir()
 	// ai-title is added again even after /rename
@@ -144,6 +157,8 @@ func TestScanPrefersCustomTitle(t *testing.T) {
 	}
 }
 
+// Guarantee: When the same UUID is in multiple projects, the session list contains only the one row with the newer update.
+// Guarantee: When the same UUID is in multiple projects, session.Find returns the one with the newer update.
 func TestSameUUIDInTwoProjects(t *testing.T) {
 	dir := t.TempDir()
 	id := "bbbbbbbb-0000-4000-8000-000000000001"
@@ -165,6 +180,8 @@ func TestSameUUIDInTwoProjects(t *testing.T) {
 	}
 }
 
+// Guarantee: The repository name in a session list row is taken from the cwd of the place where the session was started.
+// Guarantee: The repository name of a session started in the home is taken from the last cwd.
 func TestRepoComesFromWhereTheSessionStarted(t *testing.T) {
 	dir := t.TempDir()
 	home, _ := os.UserHomeDir()
@@ -190,6 +207,8 @@ func TestRepoComesFromWhereTheSessionStarted(t *testing.T) {
 	}
 }
 
+// Guarantee: The Issue number in a session list row remains if the session was on an Issue branch or worktree partway through, even if it returned to main at the end.
+// Guarantee: When there are multiple Issue numbers, the one in a session list row is the one that appeared last.
 func TestIssueSurvivesReturnToMain(t *testing.T) {
 	dir := t.TempDir()
 	// A session that did Issue work in a worktree, opened the PR, removed the worktree and returned to main in the original checkout.
@@ -208,6 +227,8 @@ func TestIssueSurvivesReturnToMain(t *testing.T) {
 	}
 }
 
+// Guarantee: For each term, ScanAllTerms counts the number of human prompts and response texts that contain that term.
+// Guarantee: ScanAllTerms does not count tool calls and tool output, attachments, or subagent-side responses.
 func TestScanAllTermsCountsConversationOnly(t *testing.T) {
 	dir := t.TempDir()
 	p := writeSession(t, dir, "-src-app", "eeeeeeee-0000-4000-8000-000000000001", time.Now(),
@@ -227,6 +248,10 @@ func TestScanAllTermsCountsConversationOnly(t *testing.T) {
 	}
 }
 
+// Guarantee: ScanAllCached returns the same list as ScanAll.
+// Guarantee: ScanAllCached rereads a session whose size has changed.
+// Guarantee: ScanAllCached rereads a session whose size is the same and only whose modification time has changed.
+// Guarantee: ScanAllCached does not return sessions that have disappeared.
 func TestScanAllCachedMatchesAndRefreshes(t *testing.T) {
 	src, _ := Discover(fixtureDir)
 	dir := t.TempDir()

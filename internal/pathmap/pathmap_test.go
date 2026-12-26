@@ -8,6 +8,11 @@ func TestEncodeDir(t *testing.T) {
 	}
 }
 
+// Guarantee: The leading home of a project name (-home-alice, -Users-alice) is replaced with ~, and the reverse conversion restores it.
+// Guarantee: The project name of the home itself becomes ~.
+// Guarantee: The project name of a different directory that merely starts with the home's name (-home-alice2-…) is not changed.
+// Guarantee: The project name of a path outside the home is not changed.
+// Guarantee: What was sent on macOS takes the form of the Linux home when restored on Linux.
 func TestProjectRoundTrip(t *testing.T) {
 	linux := New("/home/alice/")
 	mac := New("/Users/alice")
@@ -33,6 +38,11 @@ func TestProjectRoundTrip(t *testing.T) {
 	}
 }
 
+// Guarantee: The leading home of "cwd" in the jsonl is replaced with ~, and the reverse conversion restores it.
+// Guarantee: Paths in the jsonl outside "cwd" are not changed.
+// Guarantee: The "cwd" of a different path that merely starts with the home's name is not changed.
+// Guarantee: What was sent on macOS takes the form of the Linux home when restored on Linux.
+// Guarantee: Sending restored content again produces the same bytes as the contents on the hub.
 func TestContentRoundTrip(t *testing.T) {
 	linux := New("/home/alice")
 	mac := New("/Users/alice")

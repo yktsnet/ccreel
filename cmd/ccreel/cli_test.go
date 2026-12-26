@@ -61,6 +61,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// Guarantee: resume looks up by ID a session in any config dir of CCREEL_CONFIG_DIRS.
+// Guarantee: resume changes to the cwd recorded in the session and starts claude.
+// Guarantee: resume starts claude with CLAUDE_CONFIG_DIR set to the config dir that holds the session.
 func TestResumeUsesTheSessionsConfigDir(t *testing.T) {
 	work, cwd := secondConfigDir(t)
 	out := filepath.Join(t.TempDir(), "claude.out")
@@ -97,6 +100,8 @@ func TestResumeUsesTheSessionsConfigDir(t *testing.T) {
 	}
 }
 
+// Guarantee: resume --keep-config-dir copies a session in another config dir into the same project of --config-dir and starts claude with that config dir.
+// Guarantee: show prints the session without failing even when the same conversation is in two config dirs after the copy.
 func TestResumeKeepConfigDirCopiesTheSession(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	primary := t.TempDir()
@@ -140,6 +145,7 @@ func TestResumeKeepConfigDirCopiesTheSession(t *testing.T) {
 	}
 }
 
+// Guarantee: show and outline also look up by ID a session in another config dir of CCREEL_CONFIG_DIRS.
 func TestShowFindsSessionInOtherConfigDir(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
@@ -160,6 +166,8 @@ func TestShowFindsSessionInOtherConfigDir(t *testing.T) {
 	}
 }
 
+// Guarantee: find ranks the sessions of multiple config dirs together.
+// Guarantee: find returns the config dir of each candidate with it.
 func TestFindRanksAcrossConfigDirs(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	res, err := finder.Find(finder.ParseQuery([]string{"parser"}), finder.Options{
@@ -184,6 +192,7 @@ func configDirsFor(t *testing.T, primary, extra string) []string {
 }
 
 // Checks that the lines the fake fzf receives are in find's ranking order. The fake fzf closes without selecting
+// Guarantee: pick <words> passes lines to fzf in the same ranking order as find.
 func TestPickWithWordsUsesFindOrder(t *testing.T) {
 	bin := t.TempDir()
 	got := filepath.Join(bin, "lines")
@@ -235,6 +244,8 @@ func jsonKeys(t *testing.T, line string) string {
 	return strings.Join(keys, ",")
 }
 
+// Guarantee: The fields of an outline --json item are turn, time, prompt, reply, and tools.
+// Guarantee: The fields of a search --json item are id, repo, title, updated, turn, kind, and snippet.
 func TestOutlineAndSearchJSONFields(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	var out, errw bytes.Buffer
@@ -255,6 +266,7 @@ func TestOutlineAndSearchJSONFields(t *testing.T) {
 	}
 }
 
+// Guarantee: push prints nothing to either stdout or stderr on a run where it sends nothing to the hub.
 func TestPushIsQuietWhenNothingIsSent(t *testing.T) {
 	if _, err := exec.LookPath("rsync"); err != nil {
 		t.Skip("rsync not found")
@@ -277,6 +289,8 @@ func TestPushIsQuietWhenNothingIsSent(t *testing.T) {
 	}
 }
 
+// Guarantee: preview groups the title, @repo, #number, and branch at the top.
+// Guarantee: Below the top block, preview lists turns in order starting from the newest, with the prompt and the final reply in Markdown.
 func TestPreviewIsNewestFirstMarkdown(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	var out, errw bytes.Buffer
@@ -295,6 +309,7 @@ func TestPreviewIsNewestFirstMarkdown(t *testing.T) {
 	}
 }
 
+// Guarantee: pick passes the sessions of all the config dirs of CCREEL_CONFIG_DIRS to fzf.
 func TestPickListsEveryConfigDir(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	bin := t.TempDir()
@@ -324,6 +339,8 @@ func TestPickListsEveryConfigDir(t *testing.T) {
 }
 
 // With two selected, the second opens in a new tmux window with its session's config dir, and the first in this process
+// Guarantee: When multiple entries are selected in fzf inside tmux, pick opens the second and later ones with tmux new-window and opens the first in the current process.
+// Guarantee: A session that pick opens with tmux new-window is opened with CLAUDE_CONFIG_DIR set to the config dir of that session.
 func TestPickOpensExtraSelectionsInTmux(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	bin := t.TempDir()
@@ -368,6 +385,8 @@ func TestPickOpensExtraSelectionsInTmux(t *testing.T) {
 	}
 }
 
+// Guarantee: list and search look in all the config dirs of CCREEL_CONFIG_DIRS.
+// Guarantee: list and search do not fail even when the config dirs include one that has no projects yet.
 func TestListAndSearchLookInEveryConfigDir(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
@@ -408,6 +427,9 @@ func localHub(t *testing.T, configName, id, prompt string) string {
 
 const hubOnlyID = "cccccccc-0000-4000-8000-000000000001"
 
+// Guarantee: When CCREEL_HUB is a local directory, list, search, show, and find also read sessions that exist only on the hub.
+// Guarantee: The cwd of a session read from the hub is output with the leading ~ turned back into the local home.
+// Guarantee: resume does not open a session that exists only on the hub.
 func TestReadCommandsLookInLocalHub(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -460,6 +482,9 @@ func TestReadCommandsLookInLocalHub(t *testing.T) {
 	}
 }
 
+// Guarantee: list and search treat a session that is in both a local config dir and the hub as a single session.
+// Guarantee: show prints a session that is in both a local config dir and the hub without failing.
+// Guarantee: For a session that is in both a local config dir and the hub, find returns only the candidate from the local config dir.
 func TestLocalCopyWinsOverHub(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", work)
@@ -503,6 +528,7 @@ func TestLocalCopyWinsOverHub(t *testing.T) {
 	}
 }
 
+// Guarantee: When CCREEL_HUB is an ssh destination (host:path), the read commands do not read the hub.
 func TestRemoteHubIsNotRead(t *testing.T) {
 	t.Setenv("CCREEL_HUB", "hub-host:ccreel-hub")
 	if d := hubDirs([]string{"/x/.claude"}); d != nil {

@@ -67,6 +67,13 @@ func setup(t *testing.T) (linux, mac machine, hubRoot string) {
 	return
 }
 
+// Guarantee: Push sends the session body jsonl to the hub.
+// Guarantee: Push does not send the <uuid>/ attachments or memory/.
+// Guarantee: On the hub, Push replaces the home in the project name and in "cwd" with ~.
+// Guarantee: Pushing again a session obtained by Pull changes neither the contents nor the modification time on the hub.
+// Guarantee: Pull turns a session sent by another device back into the local form (its own home) and writes it into the config dir.
+// Guarantee: Pull keeps the original modification time of the sessions it writes.
+// Guarantee: When the hub has nothing newer than the local copy, Pull takes nothing from the hub.
 func TestPushThenPullAcrossMachines(t *testing.T) {
 	linux, mac, hubRoot := setup(t)
 	now := time.Now().Add(-time.Hour).Truncate(time.Second)
@@ -120,6 +127,8 @@ func TestPushThenPullAcrossMachines(t *testing.T) {
 	}
 }
 
+// Guarantee: Pull does not overwrite a session whose local copy is newer.
+// Guarantee: A session appended to locally arrives through Pull on the other device after it is pushed.
 func TestNewerSideWins(t *testing.T) {
 	linux, mac, _ := setup(t)
 	t0 := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
@@ -157,6 +166,10 @@ func TestNewerSideWins(t *testing.T) {
 	}
 }
 
+// Guarantee: Push does not send a local session whose last update is older than KeepDays.
+// Guarantee: Pull takes only sessions updated on the hub within PullDays (default 30 days).
+// Guarantee: Push deletes sessions on the hub whose last update is older than KeepDays (default 40 days).
+// Guarantee: Push also deletes sessions older than KeepDays from the mirror (the local copy kept in the same shape as the hub).
 func TestPullWindowAndPrune(t *testing.T) {
 	linux, mac, hubRoot := setup(t)
 	now := time.Now().Truncate(time.Second)
@@ -217,6 +230,10 @@ func TestPullWindowAndPrune(t *testing.T) {
 	}
 }
 
+// Guarantee: When no session has changed and the previous send has completed, Push does not connect to the hub.
+// Guarantee: Push resends changes it could not send on the next Push, even if nothing has changed since.
+// Guarantee: Push runs the deletion of old sessions only once a day.
+// Guarantee: Push with Force set sends even when nothing has changed.
 func TestPushOnlyWhenChanged(t *testing.T) {
 	_, mac, _ := setup(t)
 	now := time.Now().Add(-time.Hour).Truncate(time.Second)
@@ -256,6 +273,7 @@ func TestPushOnlyWhenChanged(t *testing.T) {
 	}
 }
 
+// Guarantee: While another Push or Pull is using the same mirror, Push and Pull return ErrBusy without waiting.
 func TestLockedMirror(t *testing.T) {
 	linux, _, _ := setup(t)
 	unlock, err := lock(linux.opt.Mirror)
@@ -271,6 +289,9 @@ func TestLockedMirror(t *testing.T) {
 	}
 }
 
+// Guarantee: ParseHub reads a spec as host:path (an ssh destination) if there is a : before the first /.
+// Guarantee: ParseHub reads a spec as a local directory if there is no : before the first /.
+// Guarantee: ParseHub rejects an empty spec with an error.
 func TestParseHub(t *testing.T) {
 	cases := []struct{ spec, host, root string }{
 		{"vps:ccreel", "vps", "ccreel"},
@@ -289,6 +310,8 @@ func TestParseHub(t *testing.T) {
 	}
 }
 
+// Guarantee: Push and Pull connect to a hub at an ssh destination without using the multiplexing in ~/.ssh/config.
+// Guarantee: Push and Pull cut off a stalled connection and transfer after a time limit.
 func TestRemoteHubDoesNotWaitForever(t *testing.T) {
 	sh := strings.Join(sshOpts, " ")
 	for _, want := range []string{"ControlPath=none", "ServerAliveInterval=", "ConnectTimeout="} {
