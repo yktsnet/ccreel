@@ -272,7 +272,12 @@ func TestPushIsQuietWhenNothingIsSent(t *testing.T) {
 		t.Skip("rsync not found")
 	}
 	tmp := t.TempDir()
-	args := []string{"--config-dir", "../../testdata", "--hub", filepath.Join(tmp, "hub"), "--mirror", filepath.Join(tmp, "mirror")}
+	// Copy the fixtures so their mtime is now: push skips sessions older than --keep-days
+	configDir := filepath.Join(tmp, "config")
+	if err := os.CopyFS(configDir, os.DirFS("../../testdata")); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--config-dir", configDir, "--hub", filepath.Join(tmp, "hub"), "--mirror", filepath.Join(tmp, "mirror")}
 	var out, errw bytes.Buffer
 	if err := runPush(args, &out, &errw); err != nil {
 		t.Fatal(err)

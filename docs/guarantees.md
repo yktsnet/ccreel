@@ -136,10 +136,10 @@ Behavior not listed here is not a promise and may change without notice.
 | Line builds one fzf line as tab-separated "UUID, title, @repo #number, time since update". | `TestLine` |
 | Line prints the columns after the title in a dim color. | `TestLine` |
 | When there is no title, Line uses the first prompt, put on one line, in place of the title. | `TestLine` |
-| Ago returns times within 24 hours as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise. | `TestAgo` |
-| Ago returns elapsed time within 24 hours even across a date change. | `TestAgo` |
-| For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (216 to 240 hours ago) returns * followed by the number of days and d (*3d). | `TestAgo` |
-| Ago returns times older than 9 days in weeks (2w). | `TestAgo` |
+| Ago returns times less than 24 hours ago as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise. | `TestAgo` |
+| Ago returns elapsed time for less than 24 hours ago even across a date change. | `TestAgo` |
+| For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (less than 240 hours ago) returns * followed by the number of days and d (*3d). | `TestAgo` |
+| Ago returns times 10 days (240 hours) ago or earlier in weeks, rounded down (2w). | `TestAgo` |
 | Ago returns *now even when clock skew yields a future time. | `TestAgo` |
 | ResumeDir returns the recorded cwd if it exists locally. | `TestResumeDir` |
 | When the recorded cwd does not exist locally, ResumeDir returns the nearest ancestor that exists locally. | `TestResumeDir` |
