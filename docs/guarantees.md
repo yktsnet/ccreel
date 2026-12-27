@@ -57,6 +57,12 @@ Behavior not listed here is not a promise and may change without notice.
 | list leaves out sessions with one prompt by default. | `TestListHidesSinglePromptSessions` |
 | list --all also prints sessions with one prompt. | `TestListHidesSinglePromptSessions` |
 
+## cmd/ccreel/pi_test.go
+
+| Guarantee | Test |
+|---|---|
+| list, find and search leave out a session of another agent that is only the copy of a listed Pi session, and keep one continued after it. | `TestPiCopiesAreHidden` |
+
 ## internal/finder/finder_test.go
 
 | Guarantee | Test |
@@ -133,9 +139,10 @@ Behavior not listed here is not a promise and may change without notice.
 
 | Guarantee | Test |
 |---|---|
-| Line builds one fzf line as tab-separated "UUID, title, @repo #number, time since update". | `TestLine` |
-| Line prints the columns after the title in a dim color. | `TestLine` |
+| Line builds one fzf line as tab-separated "UUID, mark and time since update, @repo, title", with #number at the head of the title. | `TestLine` |
+| Line prints the time and the @repo column in a dim color and a fixed width, and cuts a longer repo name with an ellipsis. | `TestLine` |
 | When there is no title, Line uses the first prompt, put on one line, in place of the title. | `TestLine` |
+| Mark abbreviates what answered in the session to two letters and a colon: cl: for Claude, ag: for Antigravity, also when used from Pi, and the head of the model name for other models in Pi. | `TestMark` |
 | Ago returns times less than 24 hours ago as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise. | `TestAgo` |
 | Ago returns elapsed time for less than 24 hours ago even across a date change. | `TestAgo` |
 | For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (less than 240 hours ago) returns * followed by the number of days and d (*3d). | `TestAgo` |

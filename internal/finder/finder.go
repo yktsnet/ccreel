@@ -125,8 +125,19 @@ func Find(q Query, o Options) (Result, error) {
 			}
 		}
 	}
+	metas := make([]session.Meta, len(all))
+	for i, c := range all {
+		metas[i] = c.Meta
+	}
+	original := map[string]bool{}
+	for _, m := range session.DropPiCopies(metas) {
+		original[m.ID] = true
+	}
 	var kept []Candidate
 	for _, c := range all {
+		if !original[c.ID] {
+			continue
+		}
 		if c.ID == o.Exclude || (q.Repo != "" && c.Repo != q.Repo) {
 			continue
 		}

@@ -20,47 +20,61 @@ const (
 	reset = "\x1b[0m"
 )
 
-// Line is one line passed to fzf, with columns "UUID, title, @repo #number, when". The UUID is hidden and used to get the ID from the chosen line.
-// The title comes first so it is visible even in a narrow pane; repo and time follow, dimmed.
-// Typing @repo or #number in fzf matches only that column's term, without mixing with the same words in titles
+// Mark is the two-letter abbreviation of what answered in the session: cl: for Claude, ag: for Antigravity, and the
+// head of the model name for other models used in Pi. Which agent recorded it is left to the preview.
+func Mark(m session.Meta) string {
+	name := m.Agent
+	switch {
+	case m.Agent == "":
+		name = "claude"
+	case m.Agent == session.AgentPi && strings.HasPrefix(m.Provider, "antigravity"):
+		name = session.AgentAgy
+	case m.Agent == session.AgentPi && m.Model != "":
+		name = strings.ToLower(m.Model)
+	}
+	if r := []rune(name); len(r) > 2 {
+		name = string(r[:2])
+	}
+	return name + ":"
+}
+
+func markColor(mark string) string {
+	switch mark {
+	case "cl:":
+		return "\x1b[33m"
+	case "ag:":
+		return "\x1b[36m"
+	}
+	return "\x1b[32m"
+}
+
+const (
+	repoWidth = 14
+	magenta   = "\x1b[35m"
+)
+
+// Line is one line passed to fzf, with columns "UUID, mark and time, @repo, title". The UUID is hidden and used to get the ID from the chosen line.
+// What tells rows apart has a fixed width and comes before the title, so it stays visible and aligned however long the title is.
+// Typing cl:, @repo or #number in fzf matches only that term, without mixing with the same words in titles
 func Line(m session.Meta, now time.Time) string {
 	title := m.Title
 	if title == "" {
 		title = m.FirstPrompt
 	}
 	title = strings.Join(strings.Fields(title), " ")
-	var tags []string
-	if tag := m.Tag(); tag != "" {
-		tags = append(tags, "["+tag+"]")
-	}
-	if m.Repo != "" {
-		tags = append(tags, "@"+m.Repo)
-	}
 	if m.Issue != "" {
-		tags = append(tags, "#"+m.Issue)
+		title = magenta + "#" + m.Issue + reset + " " + title
 	}
-	return fmt.Sprintf("%s\t%s\t%s%s%s\t%s%s%s", m.ID, title, dim, strings.Join(tags, " "), reset, dim, Ago(m.Updated, now), reset)
-}
-
-// Color per agent, so the kinds can be told apart without reading
-var markColor = map[string]string{"claude": "\x1b[33m", session.AgentAgy: "\x1b[34m", session.AgentPi: "\x1b[35m"}
-
-// mark is the agent name put at the head of the title when the list mixes agents.
-func mark(m session.Meta) string {
-	name := m.Agent
-	if name == "" {
-		name = "claude"
+	repo := ""
+	if m.Repo != "" {
+		repo = "@" + m.Repo
 	}
-	return fmt.Sprintf("%s%-6s%s ", markColor[name], name, reset)
-}
-
-func mixed(metas []session.Meta) bool {
-	for _, m := range metas {
-		if m.Agent != metas[0].Agent {
-			return true
-		}
+	if r := []rune(repo); len(r) > repoWidth {
+		repo = string(r[:repoWidth-1]) + "…"
 	}
-	return false
+	mark := Mark(m)
+	return fmt.Sprintf("%s\t%s%s%s %s%4s%s\t%s%-*s%s\t%s", m.ID, markColor(mark), mark, reset, dim, Ago(m.Updated, now), reset,
+		dim, repoWidth, repo, reset, title)
 }
 
 // Ago is the rough update time shown in the list. Within 24 hours, elapsed time (*now under 1 minute, minutes *12m under 60 minutes, else hours *23h);
@@ -102,14 +116,8 @@ func Pick(metas []session.Meta, o Options) ([]string, error) {
 	}
 	var in bytes.Buffer
 	now := time.Now()
-	showMark := mixed(metas)
 	for _, m := range metas {
-		line := Line(m, now)
-		if showMark {
-			id, rest, _ := strings.Cut(line, "\t")
-			line = id + "\t" + mark(m) + rest
-		}
-		in.WriteString(line)
+		in.WriteString(Line(m, now))
 		in.WriteByte('\n')
 	}
 	preview := fmt.Sprintf("%s preview {1} --config-dir %s", shellQuote(o.Self), shellQuote(o.ConfigDir))
@@ -120,12 +128,14 @@ func Pick(metas []session.Meta, o Options) ([]string, error) {
 	args := []string{
 		// --no-sort keeps the given order (newest first or find's ranking) even while filtering
 		"--delimiter", "\t", "--with-nth", "2..", "--no-sort", "--ansi", "--tabstop", "2", "--multi",
+		// Fuzzy matching would find cl: scattered in titles, and scrolling to a match would hide the marks
+		"--exact", "--no-hscroll",
 		// Open full screen. With --height, what was drawn stays after closing and overlaps the resumed claude screen
 		"--layout", "reverse", "--no-height",
 		// On narrow terminals move the preview below so titles are not cut. fzf's <N compares the preview window width, not the terminal's
 		"--preview", preview, "--preview-window", "right,55%,wrap,<60(down,45%,wrap)",
 		"--bind", "ctrl-/:toggle-preview",
-		"--header", "enter: resume · tab: select several (tmux windows) · ctrl-/: preview · narrow with @repo #issue *3h *1d …",
+		"--header", "enter: resume · tab: select several (tmux windows) · ctrl-/: preview · narrow with cl: @repo #issue *3h *1d …",
 		"--query", o.Query,
 	}
 	args = append(args, o.Extra...)

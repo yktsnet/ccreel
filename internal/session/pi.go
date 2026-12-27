@@ -23,8 +23,8 @@ func IsPiDir(configDir string) bool {
 		!dirExists(filepath.Join(configDir, "brain"))
 }
 
-// isPiSession checks for the form <root>/sessions/--<cwd>--/<timestamp>_<id>.jsonl.
-func isPiSession(path string) bool {
+// IsPiSession checks for the form <root>/sessions/--<cwd>--/<timestamp>_<id>.jsonl.
+func IsPiSession(path string) bool {
 	project := filepath.Dir(path)
 	name := filepath.Base(project)
 	return strings.HasPrefix(name, "--") && strings.HasSuffix(name, "--") &&
@@ -46,12 +46,14 @@ type piRecord struct {
 	CWD       string    `json:"cwd"`
 	Name      string    `json:"name"`
 	ModelID   string    `json:"modelId"`
+	Provider  string    `json:"provider"`
 	Message   piMessage `json:"message"`
 }
 
 type piMessage struct {
 	Role     string          `json:"role"`
 	Model    string          `json:"model"`
+	Provider string          `json:"provider"`
 	ToolName string          `json:"toolName"`
 	Content  json.RawMessage `json:"content"`
 }
@@ -133,7 +135,7 @@ func scanPi(path string, terms []string) (Meta, error) {
 			}
 		}
 	}
-	var selected string
+	var selected, selectedProvider string
 	err = eachPiRecord(f, func(r piRecord) {
 		if !r.Timestamp.IsZero() {
 			if m.Started.IsZero() || r.Timestamp.Before(m.Started) {
@@ -149,7 +151,7 @@ func scanPi(path string, terms []string) (Meta, error) {
 		case "session_info":
 			m.Title = strings.TrimSpace(r.Name)
 		case "model_change":
-			selected = r.ModelID
+			selected, selectedProvider = r.ModelID, r.Provider
 		case "message":
 			switch r.Message.Role {
 			case "user":
@@ -162,7 +164,7 @@ func scanPi(path string, terms []string) (Meta, error) {
 				}
 			case "assistant":
 				if m.Model == "" {
-					m.Model = r.Message.Model
+					m.Model, m.Provider = r.Message.Model, r.Message.Provider
 				}
 				if m.Prompts > 0 && len(terms) > 0 {
 					for _, b := range r.Message.blocks() {
@@ -179,7 +181,7 @@ func scanPi(path string, terms []string) (Meta, error) {
 	}
 	// Nothing answered yet, so the selected model is the best guess
 	if m.Model == "" {
-		m.Model = selected
+		m.Model, m.Provider = selected, selectedProvider
 	}
 	if m.Updated.IsZero() {
 		if fi, err := os.Stat(path); err == nil {
@@ -229,4 +231,39 @@ func readPiTurns(path string) ([]Turn, error) {
 		}
 	})
 	return turns, err
+}
+
+// Extensions that run another agent under Pi leave a copy of the conversation in that agent's own history.
+// The copy's clock can run slightly past Pi's, since Pi writes a reply only when it is complete.
+const copySlack = 5 * time.Minute
+
+// DropPiCopies removes sessions of other agents that are copies of a Pi session in metas: they start with the same
+// prompt and lie within its time span. One continued outside Pi afterwards runs past the span and stays.
+func DropPiCopies(metas []Meta) []Meta {
+	var pis []Meta
+	for _, m := range metas {
+		if m.Agent == AgentPi && m.FirstPrompt != "" {
+			pis = append(pis, m)
+		}
+	}
+	if len(pis) == 0 {
+		return metas
+	}
+	var out []Meta
+	for _, m := range metas {
+		if m.Agent == AgentPi || !copyOfAny(m, pis) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func copyOfAny(m Meta, pis []Meta) bool {
+	for _, p := range pis {
+		if strings.HasPrefix(m.FirstPrompt, p.FirstPrompt) &&
+			!m.Started.Before(p.Started.Add(-copySlack)) && !m.Updated.After(p.Updated.Add(copySlack)) {
+			return true
+		}
+	}
+	return false
 }

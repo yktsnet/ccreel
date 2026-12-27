@@ -199,7 +199,7 @@ func runList(args []string, w, _ io.Writer) error {
 	}
 	enc := json.NewEncoder(w)
 	n := 0
-	for _, m := range session.ScanAllCached(paths, metaCache()) {
+	for _, m := range session.DropPiCopies(session.ScanAllCached(paths, metaCache())) {
 		if !keep(m) {
 			continue
 		}
@@ -413,6 +413,14 @@ func runSearch(args []string, w, errw io.Writer) error {
 		}
 		paths = append(paths, p...)
 	}
+	if slices.ContainsFunc(paths, session.IsPiSession) {
+		inList := keep
+		kept := map[string]bool{}
+		for _, m := range session.DropPiCopies(session.ScanAllCached(paths, metaCache())) {
+			kept[m.ID] = true
+		}
+		keep = func(m session.Meta) bool { return kept[m.ID] && inList(m) }
+	}
 	hits, err := session.Search(paths, query, session.SearchOptions{
 		Tools: *tools, Context: *ctx, Limit: *limit, PerSession: *perSession, Filter: keep,
 	})
@@ -581,7 +589,7 @@ func runPick(args []string, _, errw io.Writer) error {
 		if err != nil {
 			return err
 		}
-		for _, m := range session.ScanAllCached(paths, metaCache()) {
+		for _, m := range session.DropPiCopies(session.ScanAllCached(paths, metaCache())) {
 			if keep(m) {
 				metas = append(metas, m)
 			}

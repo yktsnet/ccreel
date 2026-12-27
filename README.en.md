@@ -22,7 +22,7 @@ ccreel is a tool for resuming. It lists conversations from all repos one per lin
 |---|---|---|---|
 | Main purpose | Resume | Find and read conversations | Find and resume conversations |
 | Callable from a skill | No | Yes | Yes |
-| Supported agents | Claude Code | Claude Code, Codex, Pi, OMP | Claude Code |
+| Supported agents | Claude Code | Claude Code, Codex, Pi, OMP | Claude Code, Pi, Antigravity CLI |
 | Lists conversations across machines | No | No | Yes (with a hub) |
 
 ## Pick from the list and resume
@@ -30,6 +30,14 @@ ccreel is a tool for resuming. It lists conversations from all repos one per lin
 Type `ccreel` and sessions from every repo and every config dir are listed one per line, newest first. fzf opens full screen, and the right pane shows the conversation under the cursor.
 What you type narrows the list as you go. Narrow by repo with `@app`, by issue number with `#417`, or by time since the last update with `*3h` or `*1d`, and combine them freely. Conversations held in a worktree are grouped under the original repo.
 Enter moves to the directory the conversation was last working in and resumes it. Select several with Tab, and the second one onward opens in new tmux windows.
+
+Add the data directories of Pi and Antigravity CLI to `CCREEL_CONFIG_DIRS`, and their conversations join the same list and resume in `pi` and `agy`.
+
+```sh
+export CCREEL_CONFIG_DIRS=~/.claude:~/.pi/agent:~/.gemini/antigravity-cli
+```
+
+The mark at the head of each row, such as `cl:` (Claude) or `ag:` (Antigravity), abbreviates the model that answered; type it to narrow the list. For Pi conversations it is the model that answered first, and other models show the first two letters of their name, such as `qw:`.
 
 ## Let Claude Code find it
 
@@ -160,6 +168,7 @@ On several machines:
 - Only the last 30 days are pulled locally; older sessions live only on the hub
 - Sessions only on the hub can be read on the server holding the hub, but not resumed
 - Attachments (subagent transcripts, offloaded tool output) are not carried
+- Pi and Antigravity CLI conversations are not sent to the hub and appear only on the machine that holds them
 
 Behavior backed by tests is in [docs/guarantees.md](docs/guarantees.md). Behavior not listed there may change without notice.
 
