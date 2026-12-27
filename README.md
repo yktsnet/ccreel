@@ -22,7 +22,7 @@ ccreel は resume のための道具である。全部のリポの会話を1行1
 |---|---|---|---|
 | 主な目的 | resume する | 会話を探して読む | 会話を探して resume する |
 | skill からも呼べるか | 呼べない | 呼べる | 呼べる |
-| 対応エージェント | Claude Code | Claude Code・Codex・Pi・OMP | Claude Code |
+| 対応エージェント | Claude Code | Claude Code・Codex・Pi・OMP | Claude Code・Pi・Antigravity CLI |
 | 端末をまたいで一覧に出せるか | 出せない | 出せない | 出せる（ハブを置く） |
 
 ## 一覧から選んで resume する
@@ -30,6 +30,14 @@ ccreel は resume のための道具である。全部のリポの会話を1行1
 `ccreel` と打つと、全部のリポ・全部の config dir のセッションが1行に1本ずつ新しい順に並ぶ。fzf は全画面で開き、右のペインには選んでいる会話の中身を出す。
 打った文字がそのまま絞り込みになる。`@app` でリポ、`#417` で Issue 番号、`*3h` や `*1d` で更新からの経過に絞れ、組み合わせてもよい。worktree で作業した会話は元のリポにまとまる。
 Enter で、その会話で最後に作業していたディレクトリへ移って resume する。Tab で複数を選ぶと、2本目からは tmux の新しいウィンドウで開く。
+
+Pi と Antigravity CLI の会話も、データの置き場を `CCREEL_CONFIG_DIRS` に足すと同じ一覧に並び、それぞれ `pi` と `agy` で resume する。
+
+```sh
+export CCREEL_CONFIG_DIRS=~/.claude:~/.pi/agent:~/.gemini/antigravity-cli
+```
+
+Pi の会話には、最初に応答したモデルの名前が `[pi:<モデル名>]` の形で付く。途中でモデルを切り替えても変わらない。
 
 ## Claude Code に探させる
 
@@ -160,6 +168,7 @@ macOS と Linux（WSL を含む）で、2台の端末と2つの config dir で�
 - 手元へ pull するのは直近30日まで。それより古いセッションはハブにだけある
 - ハブにしか無いセッションは、ハブを置いたサーバーで読めるが、resume はできない
 - 付属物（サブエージェントの記録・退避したツール出力）は運ばない
+- Pi と Antigravity CLI の会話はハブへ送られず、その端末の一覧にだけ出る
 
 テストで裏付けた振る舞いは [docs/guarantees.md](docs/guarantees.md)（英語）にある。そこに載っていない振る舞いは、予告なく変わることがある。
 
