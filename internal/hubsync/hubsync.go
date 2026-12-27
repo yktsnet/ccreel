@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/yktsnet/ccreel/internal/pathmap"
+	"github.com/yktsnet/ccreel/internal/session"
 )
 
 type Options struct {
@@ -56,18 +57,48 @@ const (
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// isSessionFile checks for the "<project>/<uuid>.jsonl" form. Non-sessions such as memory/ are not carried.
+var piTimeRe = regexp.MustCompile(`^[0-9TZ-]+$`)
+
+// isSessionFile checks for the "<project>/<uuid>.jsonl" form, or "<project>/<time>_<uuid>.jsonl" of Pi.
+// Non-sessions such as memory/ are not carried.
 func isSessionFile(rel string) bool {
 	dir, file := filepath.Split(rel)
+	if t, id, ok := strings.Cut(file, "_"); ok && piTimeRe.MatchString(t) {
+		file = id
+	}
 	return dir != "" && !strings.Contains(strings.TrimSuffix(dir, "/"), "/") &&
 		strings.HasSuffix(file, ".jsonl") && uuidRe.MatchString(strings.TrimSuffix(file, ".jsonl"))
 }
 
 func (o Options) configName() string { return filepath.Base(filepath.Clean(o.ConfigDir)) }
 
-func (o Options) mirrorProjects() string { return filepath.Join(o.Mirror, "projects") }
+// projects is the directory that holds one directory per project. The hub and the mirror use the same name.
+func (o Options) projects() string {
+	if session.IsPiDir(o.ConfigDir) {
+		return "sessions"
+	}
+	return "projects"
+}
 
-func (o Options) localProjects() string { return filepath.Join(o.ConfigDir, "projects") }
+func (o Options) mirrorProjects() string { return filepath.Join(o.Mirror, o.projects()) }
+
+func (o Options) localProjects() string { return filepath.Join(o.ConfigDir, o.projects()) }
+
+func (o Options) hubProjects() string { return o.configName() + "/" + o.projects() + "/" }
+
+func (o Options) projectToHub(m pathmap.Mapper, name string) string {
+	if session.IsPiDir(o.ConfigDir) {
+		return m.PiProjectToHub(name)
+	}
+	return m.ProjectToHub(name)
+}
+
+func (o Options) projectFromHub(m pathmap.Mapper, name string) string {
+	if session.IsPiDir(o.ConfigDir) {
+		return m.PiProjectFromHub(name)
+	}
+	return m.ProjectFromHub(name)
+}
 
 // Push copies local sessions to mirror, sends them to the hub, and deletes old ones from hub and mirror.
 // The first run sends all local sessions (backfill).
@@ -93,11 +124,11 @@ func Push(o Options) (Stats, error) {
 	if err := os.WriteFile(pending, nil, 0o644); err != nil {
 		return st, err
 	}
-	dest, err := o.Hub.destArgs(o.configName())
+	dest, err := o.Hub.destArgs(o.hubProjects())
 	if err != nil {
 		return st, err
 	}
-	args := append(append(rsyncArgs(o.Hub), dest...), o.mirrorProjects()+"/", o.Hub.rsyncPath(projectsRel(o.configName())))
+	args := append(append(rsyncArgs(o.Hub), dest...), o.mirrorProjects()+"/", o.Hub.rsyncPath(o.hubProjects()))
 	if err := runRsync(args, nil); err != nil {
 		return st, err
 	}
@@ -110,7 +141,7 @@ func Push(o Options) (Stats, error) {
 	if fi, err := os.Stat(mark); err == nil && time.Since(fi.ModTime()) < pruneEvery {
 		return st, nil
 	}
-	if err := o.Hub.prune(o.configName(), o.KeepDays); err != nil {
+	if err := o.Hub.prune(o.hubProjects(), o.KeepDays); err != nil {
 		return st, err
 	}
 	if err := pruneLocal(o.mirrorProjects(), o.KeepDays); err != nil {
@@ -153,7 +184,7 @@ func Pull(o Options) (Stats, error) {
 		return st, err
 	}
 	defer unlock()
-	remote, err := o.Hub.listRecent(o.configName(), o.PullDays)
+	remote, err := o.Hub.listRecent(o.hubProjects(), o.PullDays)
 	if err != nil || len(remote) == 0 {
 		return st, err
 	}
@@ -171,7 +202,7 @@ func Pull(o Options) (Stats, error) {
 		}
 	}
 	if len(fetch) > 0 {
-		args := append(rsyncArgs(o.Hub), "--files-from=-", o.Hub.rsyncPath(projectsRel(o.configName())), o.mirrorProjects()+"/")
+		args := append(rsyncArgs(o.Hub), "--files-from=-", o.Hub.rsyncPath(o.hubProjects()), o.mirrorProjects()+"/")
 		if err := runRsync(args, strings.NewReader(strings.Join(fetch, "\n")+"\n")); err != nil {
 			return st, err
 		}
@@ -211,7 +242,7 @@ func stage(o Options, m pathmap.Mapper) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		hubProject := m.ProjectToHub(p.Name())
+		hubProject := o.projectToHub(m, p.Name())
 		for _, e := range entries {
 			if !e.Type().IsRegular() || !isSessionFile(p.Name()+"/"+e.Name()) {
 				continue
@@ -235,7 +266,7 @@ func stage(o Options, m pathmap.Mapper) (int, error) {
 func materialize(o Options, m pathmap.Mapper, rel string) (int, error) {
 	hubProject, rest, _ := strings.Cut(rel, "/")
 	src := filepath.Join(o.mirrorProjects(), hubProject, rest)
-	dst := filepath.Join(o.localProjects(), m.ProjectFromHub(hubProject), rest)
+	dst := filepath.Join(o.localProjects(), o.projectFromHub(m, hubProject), rest)
 	return copyTree(src, dst, m.ContentFromHub)
 }
 

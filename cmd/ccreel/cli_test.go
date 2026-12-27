@@ -52,7 +52,7 @@ func TestMain(m *testing.M) {
 	// Tests that need them set them with t.Setenv
 	for _, k := range []string{
 		"CCREEL_CLAUDE", "CCREEL_CONFIG_DIRS", "CCREEL_FZF_OPTS", "CCREEL_HUB",
-		"CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "TMUX",
+		"CLAUDE_CODE_SESSION_ID", "PI_SESSION_ID", "CCREEL_HIDE_ENTRYPOINTS", "CLAUDE_CONFIG_DIR", "TMUX",
 	} {
 		os.Unsetenv(k)
 	}

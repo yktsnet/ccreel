@@ -27,11 +27,12 @@ func EncodeDir(path string) string {
 type Mapper struct {
 	home    string // e.g. /home/alice
 	homeDir string // e.g. -home-alice
+	piHome  string // e.g. home-alice
 }
 
 func New(home string) Mapper {
 	home = strings.TrimRight(home, "/")
-	return Mapper{home: home, homeDir: EncodeDir(home)}
+	return Mapper{home: home, homeDir: EncodeDir(home), piHome: piDir(home)}
 }
 
 // ProjectToHub rewrites a project name under home to start with "~". Ones outside home are returned as is.
@@ -55,6 +56,31 @@ func (m Mapper) ProjectFromHub(name string) string {
 		return m.homeDir + name[len(token):]
 	}
 	return name
+}
+
+// Pi names a project --<path>--, with only the separators replaced and the leading / dropped.
+const piEdge = "--"
+
+func piDir(path string) string {
+	return strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(strings.TrimPrefix(path, "/"))
+}
+
+// PiProjectToHub is ProjectToHub for the project names of Pi (--home-alice-src-x-- → --~-src-x--).
+func (m Mapper) PiProjectToHub(name string) string {
+	return swapPiPrefix(name, m.piHome, token)
+}
+
+// PiProjectFromHub is the inverse of PiProjectToHub.
+func (m Mapper) PiProjectFromHub(name string) string {
+	return swapPiPrefix(name, token, m.piHome)
+}
+
+func swapPiPrefix(name, from, to string) string {
+	rest, ok := strings.CutPrefix(name, piEdge+from)
+	if !ok || !strings.HasPrefix(rest, "-") {
+		return name
+	}
+	return piEdge + to + rest
 }
 
 var cwdKey = []byte(`"cwd":"`)

@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,7 +60,8 @@ func ParseQuery(words []string) Query {
 type Options struct {
 	ConfigDirs  []string // config dirs to search. The first is the default. The first copy of a conversation wins
 	CurrentRepo string   // the caller's repo. Conversations in the same repo get extra points
-	Exclude     string   // session to exclude (the one being talked in)
+	Exclude     []string // sessions to exclude (the one being talked in)
+	Hidden      []string // entrypoints whose sessions are left out (session.DropCopies)
 	Limit       int
 	Now         time.Time
 }
@@ -130,7 +132,7 @@ func Find(q Query, o Options) (Result, error) {
 		metas[i] = c.Meta
 	}
 	original := map[string]bool{}
-	for _, m := range session.DropPiCopies(metas) {
+	for _, m := range session.DropCopies(metas, o.Hidden) {
 		original[m.ID] = true
 	}
 	var kept []Candidate
@@ -138,7 +140,7 @@ func Find(q Query, o Options) (Result, error) {
 		if !original[c.ID] {
 			continue
 		}
-		if c.ID == o.Exclude || (q.Repo != "" && c.Repo != q.Repo) {
+		if slices.Contains(o.Exclude, c.ID) || (q.Repo != "" && c.Repo != q.Repo) {
 			continue
 		}
 		if score(&c, q, o) {
@@ -313,7 +315,7 @@ func finishCollect(found map[string]bool, prelim, inRepo map[string]int, q Query
 		if inRepo != nil && inRepo[p] == 0 {
 			continue
 		}
-		if o.Exclude != "" && session.ID(p) == o.Exclude {
+		if slices.Contains(o.Exclude, session.ID(p)) {
 			continue
 		}
 		if fi, err := os.Stat(p); err == nil {

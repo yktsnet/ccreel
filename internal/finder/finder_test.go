@@ -91,7 +91,7 @@ func TestTitleOutranksBody(t *testing.T) {
 
 // Guarantee: Find does not return the session passed in Exclude (the one being talked in now).
 func TestExcludeCurrent(t *testing.T) {
-	res, err := Find(ParseQuery([]string{"parser"}), Options{ConfigDirs: []string{fixture}, Exclude: demo})
+	res, err := Find(ParseQuery([]string{"parser"}), Options{ConfigDirs: []string{fixture}, Exclude: []string{demo}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestExcludeIsAppliedBeforeTheReadLimit(t *testing.T) {
 	}
 	const target = "ffffffff-0000-4000-8000-000000000001"
 	writeRepoSession(t, dir, "app", target, "wireguard", 1)
-	r, err := Find(ParseQuery([]string{"wireguard"}), Options{ConfigDirs: []string{dir}, Now: now, Exclude: current, Limit: 100})
+	r, err := Find(ParseQuery([]string{"wireguard"}), Options{ConfigDirs: []string{dir}, Now: now, Exclude: []string{current}, Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

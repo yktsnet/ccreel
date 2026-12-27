@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -48,6 +49,23 @@ type piRecord struct {
 	ModelID   string    `json:"modelId"`
 	Provider  string    `json:"provider"`
 	Message   piMessage `json:"message"`
+	// Set on custom entries, which extensions write
+	CustomType string          `json:"customType"`
+	Data       json.RawMessage `json:"data"`
+}
+
+// piWorkdir is the custom entry by which an extension records that the session moved to another directory, such as a
+// worktree. Pi itself keeps only the directory the session started in.
+const piWorkdir = "workdir"
+
+func (r piRecord) workdir() string {
+	var d struct {
+		Dir string `json:"dir"`
+	}
+	if r.CustomType != piWorkdir || json.Unmarshal(r.Data, &d) != nil {
+		return ""
+	}
+	return d.Dir
 }
 
 type piMessage struct {
@@ -76,6 +94,7 @@ var piWanted = [][]byte{
 	[]byte(`"type":"session_info"`),
 	[]byte(`"type":"model_change"`),
 	[]byte(`"type":"message"`),
+	[]byte(`"customType":"` + piWorkdir + `"`),
 }
 
 func eachPiRecord(r io.Reader, fn func(piRecord)) error {
@@ -148,6 +167,12 @@ func scanPi(path string, terms []string) (Meta, error) {
 		switch r.Type {
 		case "session":
 			m.CWD = expandHome(r.CWD)
+			m.Issue = issueNumber("", m.CWD)
+		case "custom":
+			// Leaving the worktree keeps the number, as for Claude Code
+			if n := issueNumber("", r.workdir()); n != "" {
+				m.Issue = n
+			}
 		case "session_info":
 			m.Title = strings.TrimSpace(r.Name)
 		case "model_change":
@@ -189,7 +214,6 @@ func scanPi(path string, terms []string) (Meta, error) {
 		}
 	}
 	m.Repo = repoName(m.CWD)
-	m.Issue = issueNumber("", m.CWD)
 	return m, nil
 }
 
@@ -237,9 +261,19 @@ func readPiTurns(path string) ([]Turn, error) {
 // The copy's clock can run slightly past Pi's, since Pi writes a reply only when it is complete.
 const copySlack = 5 * time.Minute
 
-// DropPiCopies removes sessions of other agents that are copies of a Pi session in metas: they start with the same
+// DropCopies removes sessions of other agents that are copies of a Pi session in metas: they start with the same
 // prompt and lie within its time span. One continued outside Pi afterwards runs past the span and stays.
-func DropPiCopies(metas []Meta) []Meta {
+// Sessions run only from an entrypoint in hidden go too, which also covers copies that start midway through the Pi session.
+func DropCopies(metas []Meta, hidden []string) []Meta {
+	if len(hidden) > 0 {
+		var kept []Meta
+		for _, m := range metas {
+			if m.Entrypoint == "" || !slices.Contains(hidden, m.Entrypoint) {
+				kept = append(kept, m)
+			}
+		}
+		metas = kept
+	}
 	var pis []Meta
 	for _, m := range metas {
 		if m.Agent == AgentPi && m.FirstPrompt != "" {

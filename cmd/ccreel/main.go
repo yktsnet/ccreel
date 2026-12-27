@@ -42,7 +42,9 @@ pick and resume open a session with the config dir it lives in; --keep-config-di
 --config-dir instead, copying the session there first.
 CCREEL_CONFIG_DIRS (colon-separated) adds config dirs that every command except push and pull also looks in.
 A config dir can also be the data dir of Antigravity CLI (~/.gemini/antigravity-cli) or Pi (~/.pi/agent).
-Their sessions stay local and reopen in agy or pi.
+Their sessions reopen in agy or pi. The hub carries Pi sessions, while Antigravity ones stay local.
+CCREEL_HIDE_ENTRYPOINTS (comma-separated) leaves out Claude Code sessions run only by those entrypoints, such as
+a tool that runs Claude Code and keeps its own history.
 list and pick hide sessions with a single prompt; --all shows them.
 Run 'ccreel <command> -h' for flags.
 `
@@ -136,7 +138,7 @@ func (lf *listFilter) register(fs *flag.FlagSet) {
 	fs.StringVar(&lf.since, "since", "", "only sessions updated within this period (e.g. 12h, 7d)")
 	fs.StringVar(&lf.repo, "repo", "", "only sessions in this repo (exact name; worktrees count as their repo)")
 	fs.StringVar(&lf.issue, "issue", "", "only sessions for this issue number (taken from the branch or worktree name)")
-	fs.BoolVar(&lf.includeCurrent, "include-current", false, "keep the session running this command (CLAUDE_CODE_SESSION_ID)")
+	fs.BoolVar(&lf.includeCurrent, "include-current", false, "keep the session running this command (CLAUDE_CODE_SESSION_ID, PI_SESSION_ID)")
 }
 
 // registerAll adds --all to list and pick. Sessions that ended after one prompt are mostly quick tries
@@ -155,18 +157,18 @@ func (lf *listFilter) build() (func(session.Meta) bool, error) {
 		}
 		cutoff = time.Now().Add(-d)
 	}
-	// When called from inside Claude Code, the session being talked in is the newest row.
+	// When called from inside Claude Code or Pi, the session being talked in is the newest row.
 	// Exclude it by default so that looking up "the previous session" does not return itself
-	current := ""
+	var current []string
 	if !lf.includeCurrent {
-		current = os.Getenv("CLAUDE_CODE_SESSION_ID")
+		current = currentSessions()
 	}
 	hideOneShot := lf.oneShotFlag && !lf.all
 	return func(m session.Meta) bool {
 		if hideOneShot && m.Prompts < 2 {
 			return false
 		}
-		if current != "" && m.ID == current {
+		if slices.Contains(current, m.ID) {
 			return false
 		}
 		if !cutoff.IsZero() && m.Updated.Before(cutoff) {
@@ -177,6 +179,21 @@ func (lf *listFilter) build() (func(session.Meta) bool, error) {
 		}
 		return lf.repo == "" || m.Repo == lf.repo
 	}, nil
+}
+
+// currentSessions are the sessions running this command. An agent started from another one inherits its variable, so both can be set
+func currentSessions() []string {
+	var ids []string
+	for _, name := range []string{"CLAUDE_CODE_SESSION_ID", "PI_SESSION_ID"} {
+		if id := os.Getenv(name); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func hiddenEntrypoints() []string {
+	return strings.FieldsFunc(os.Getenv("CCREEL_HIDE_ENTRYPOINTS"), func(r rune) bool { return r == ',' })
 }
 
 func runList(args []string, w, _ io.Writer) error {
@@ -199,7 +216,7 @@ func runList(args []string, w, _ io.Writer) error {
 	}
 	enc := json.NewEncoder(w)
 	n := 0
-	for _, m := range session.DropPiCopies(session.ScanAllCached(paths, metaCache())) {
+	for _, m := range session.DropCopies(session.ScanAllCached(paths, metaCache()), hiddenEntrypoints()) {
 		if !keep(m) {
 			continue
 		}
@@ -413,10 +430,10 @@ func runSearch(args []string, w, errw io.Writer) error {
 		}
 		paths = append(paths, p...)
 	}
-	if slices.ContainsFunc(paths, session.IsPiSession) {
+	if len(hiddenEntrypoints()) > 0 || slices.ContainsFunc(paths, session.IsPiSession) {
 		inList := keep
 		kept := map[string]bool{}
-		for _, m := range session.DropPiCopies(session.ScanAllCached(paths, metaCache())) {
+		for _, m := range session.DropCopies(session.ScanAllCached(paths, metaCache()), hiddenEntrypoints()) {
 			kept[m.ID] = true
 		}
 		keep = func(m session.Meta) bool { return kept[m.ID] && inList(m) }
@@ -574,7 +591,7 @@ func runPick(args []string, _, errw io.Writer) error {
 	if len(words) > 0 {
 		// With a query, order by the same ranking as find, so the first rows in fzf match the candidates Claude picks via find
 		res, err := finder.Find(finder.ParseQuery(words), finder.Options{
-			ConfigDirs: dirs, CurrentRepo: currentRepo(), Exclude: os.Getenv("CLAUDE_CODE_SESSION_ID"),
+			ConfigDirs: dirs, CurrentRepo: currentRepo(), Exclude: currentSessions(), Hidden: hiddenEntrypoints(),
 		})
 		if err != nil {
 			return err
@@ -589,7 +606,7 @@ func runPick(args []string, _, errw io.Writer) error {
 		if err != nil {
 			return err
 		}
-		for _, m := range session.DropPiCopies(session.ScanAllCached(paths, metaCache())) {
+		for _, m := range session.DropCopies(session.ScanAllCached(paths, metaCache()), hiddenEntrypoints()) {
 			if keep(m) {
 				metas = append(metas, m)
 			}
@@ -971,7 +988,7 @@ func runFind(args []string, w, _ io.Writer) error {
 	}
 	res, err := finder.Find(finder.ParseQuery(words), finder.Options{
 		ConfigDirs: readDirs(c.configDir), CurrentRepo: currentRepo(),
-		Exclude: os.Getenv("CLAUDE_CODE_SESSION_ID"), Limit: *limit,
+		Exclude: currentSessions(), Hidden: hiddenEntrypoints(), Limit: *limit,
 	})
 	if err != nil {
 		return err
