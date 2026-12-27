@@ -22,6 +22,7 @@ type Meta struct {
 	ID          string    `json:"id"`
 	Path        string    `json:"path"`
 	Agent       string    `json:"agent,omitempty"`
+	Model       string    `json:"model,omitempty"` // the model that answered first. Set only for Pi, where one session can use several
 	Project     string    `json:"project"`
 	CWD         string    `json:"cwd"`
 	Repo        string    `json:"repo"`
@@ -38,7 +39,20 @@ type Meta struct {
 	Hits map[string]int `json:"-"`
 }
 
-// Discover returns the sessions directly under projects and the transcripts under Antigravity's brain.
+// Tag is the label lists show for sessions not made by Claude Code, such as agy or pi:<model>.
+func (m Meta) Tag() string {
+	if m.Agent != "" && m.Model != "" {
+		return m.Agent + ":" + m.Model
+	}
+	return m.Agent
+}
+
+// IsLocalOnly reports whether configDir belongs to an agent whose sessions the hub does not carry.
+func IsLocalOnly(configDir string) bool {
+	return IsAgyDir(configDir) || IsPiDir(configDir)
+}
+
+// Discover returns the sessions directly under projects, the transcripts under Antigravity's brain and Pi's sessions.
 // Attachments such as <uuid>/subagents are not listed.
 func Discover(configDir string) ([]string, error) {
 	claude, err := filepath.Glob(filepath.Join(configDir, "projects", "*", "*.jsonl"))
@@ -49,7 +63,11 @@ func Discover(configDir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(claude, agy...), nil
+	pi, err := filepath.Glob(filepath.Join(configDir, "sessions", "--*--", "*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	return append(append(claude, agy...), pi...), nil
 }
 
 // ErrNotFound means no session matches the ID.
@@ -70,6 +88,11 @@ func Find(configDir, prefix string) (string, error) {
 		return "", err
 	}
 	paths = append(paths, agyPaths...)
+	piPaths, err := filepath.Glob(filepath.Join(configDir, "sessions", "--*--", "*_"+prefix+"*.jsonl"))
+	if err != nil {
+		return "", err
+	}
+	paths = append(paths, piPaths...)
 	if len(paths) == 0 {
 		return "", fmt.Errorf("%w %q in %s", ErrNotFound, prefix, configDir)
 	}
@@ -89,6 +112,9 @@ func Find(configDir, prefix string) (string, error) {
 func ID(path string) string {
 	if isAgyTranscript(path) {
 		return agySessionID(path)
+	}
+	if isPiSession(path) {
+		return piSessionID(path)
 	}
 	return strings.TrimSuffix(filepath.Base(path), ".jsonl")
 }
@@ -151,6 +177,9 @@ func Scan(path string) (Meta, error) {
 func scan(path string, terms []string) (Meta, error) {
 	if isAgyTranscript(path) {
 		return scanAgy(path, terms, nil)
+	}
+	if isPiSession(path) {
+		return scanPi(path, terms)
 	}
 	f, err := os.Open(path)
 	if err != nil {

@@ -37,10 +37,12 @@ Commands:
 <id> may be any unique prefix of the session UUID.
 The hub is an rsync destination such as host:path, given by --hub or CCREEL_HUB.
 When CCREEL_HUB is a local directory (on the hub itself), list, find, search, show and outline also read the hub.
-Arguments after -- in pick and resume are passed to claude.
+Arguments after -- in pick and resume are passed to the agent that opens the session.
 pick and resume open a session with the config dir it lives in; --keep-config-dir opens it with
 --config-dir instead, copying the session there first.
 CCREEL_CONFIG_DIRS (colon-separated) adds config dirs that every command except push and pull also looks in.
+A config dir can also be the data dir of Antigravity CLI (~/.gemini/antigravity-cli) or Pi (~/.pi/agent).
+Their sessions stay local and reopen in agy or pi.
 list and pick hide sessions with a single prompt; --all shows them.
 Run 'ccreel <command> -h' for flags.
 `
@@ -218,8 +220,8 @@ func runList(args []string, w, _ io.Writer) error {
 		if m.Issue != "" {
 			title = "#" + m.Issue + " " + title
 		}
-		if m.Agent != "" {
-			title = "[" + m.Agent + "] " + title
+		if tag := m.Tag(); tag != "" {
+			title = "[" + tag + "] " + title
 		}
 		fmt.Fprintf(w, "%s  %s  %-20s  %s\n", shortID(m.ID), m.Updated.Local().Format("2006-01-02 15:04"), m.Repo, title)
 	}
@@ -478,8 +480,8 @@ func runPush(args []string, w, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if session.IsAgyDir(o.ConfigDir) {
-		return fmt.Errorf("antigravity config dir %s is local-only and cannot be synced with the hub", o.ConfigDir)
+	if session.IsLocalOnly(o.ConfigDir) {
+		return fmt.Errorf("config dir %s is local-only and cannot be synced with the hub", o.ConfigDir)
 	}
 	o.Force = *force
 	st, err := hubsync.Push(o)
@@ -504,8 +506,8 @@ func runPull(args []string, w, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if session.IsAgyDir(o.ConfigDir) {
-		return fmt.Errorf("antigravity config dir %s is local-only and cannot be synced with the hub", o.ConfigDir)
+	if session.IsLocalOnly(o.ConfigDir) {
+		return fmt.Errorf("config dir %s is local-only and cannot be synced with the hub", o.ConfigDir)
 	}
 	st, err := hubsync.Pull(o)
 	if err != nil {
@@ -547,7 +549,7 @@ func runPick(args []string, _, errw io.Writer) error {
 	// Allow picking from local history alone even when no hub is configured
 	if err == nil && !*noPull {
 		for _, d := range dirs {
-			if session.IsAgyDir(d) {
+			if session.IsLocalOnly(d) {
 				continue
 			}
 			if _, err := hubsync.Pull(withConfigDir(o, configDir, d)); err != nil {
@@ -679,6 +681,10 @@ func resumeSpec(m session.Meta, configDir string, extra []string) (bin string, a
 	if m.Agent == session.AgentAgy {
 		return agyCommand(), append([]string{"--conversation", m.ID}, extra...), os.Environ()
 	}
+	if m.Agent == session.AgentPi {
+		// By path, so it opens even when the sessions are not in Pi's default location
+		return piCommand(), append([]string{"--session", m.Path}, extra...), os.Environ()
+	}
 	return claudeCommand(), append([]string{"--resume", m.ID}, extra...), claudeEnv(configDir)
 }
 
@@ -687,7 +693,7 @@ func resumeSpec(m session.Meta, configDir string, extra []string) (bin string, a
 // CLAUDE_CONFIG_DIR, so copying is the only way to continue a conversation from another config dir in this one
 func locateForResume(primary, id string, keepDir bool) (string, string, error) {
 	path, dir, err := findSession(primary, id, false)
-	if err != nil || !keepDir || filepath.Clean(dir) == filepath.Clean(primary) || session.IsAgyDir(dir) {
+	if err != nil || !keepDir || filepath.Clean(dir) == filepath.Clean(primary) || session.IsLocalOnly(dir) || session.IsLocalOnly(primary) {
 		return path, dir, err
 	}
 	dst := filepath.Join(primary, "projects", filepath.Base(filepath.Dir(path)), filepath.Base(path))
@@ -739,6 +745,13 @@ func agyCommand() string {
 	return "agy"
 }
 
+func piCommand() string {
+	if c := os.Getenv("CCREEL_PI"); c != "" {
+		return c
+	}
+	return "pi"
+}
+
 // Show claude the same config dir that was selected. Newly setting CLAUDE_CONFIG_DIR when it is the default ~/.claude
 // changes the name of the credential store on macOS, so pass the environment as is for the default.
 func claudeEnv(configDir string) []string {
@@ -785,8 +798,8 @@ func runPreview(args []string, w, _ io.Writer) error {
 	}
 	fmt.Fprintf(w, "# %s\n\n", title)
 	var meta []string
-	if m.Agent != "" {
-		meta = append(meta, "`"+m.Agent+"`")
+	if tag := m.Tag(); tag != "" {
+		meta = append(meta, "`"+tag+"`")
 	}
 	if m.Repo != "" {
 		meta = append(meta, "`@"+m.Repo+"`")
@@ -863,7 +876,7 @@ func hubDirs(dirs []string) []string {
 	}
 	var out []string
 	for _, d := range dirs {
-		if session.IsAgyDir(d) {
+		if session.IsLocalOnly(d) {
 			continue
 		}
 		if hd := filepath.Join(h.Root, filepath.Base(d)); !slices.Contains(dirs, hd) {
@@ -972,8 +985,8 @@ func runFind(args []string, w, _ io.Writer) error {
 		if title == "" {
 			title = oneLine(cd.FirstPrompt, 60)
 		}
-		if cd.Agent != "" {
-			title = "[" + cd.Agent + "] " + title
+		if tag := cd.Tag(); tag != "" {
+			title = "[" + tag + "] " + title
 		}
 		issue := ""
 		if cd.Issue != "" {

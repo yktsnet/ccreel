@@ -51,10 +51,11 @@
 | 変数 | 意味 |
 |---|---|
 | `CCREEL_HUB` | ハブの rsync の宛先。`host:path` なら ssh の先、それ以外は手元のディレクトリ。`--hub` でも渡せる。手元のディレクトリなら、`list`・`find`・`search`・`show`・`outline` はハブも読む |
-| `CCREEL_CONFIG_DIRS` | まとめて扱う config dir（コロン区切り）。`push`・`pull` 以外のサブコマンドが全部を探す |
+| `CCREEL_CONFIG_DIRS` | まとめて扱う config dir（コロン区切り）。`push`・`pull` 以外のサブコマンドが全部を探す。Pi のデータ置き場（`~/.pi/agent`）も並べられ、その会話は `pi` で再開する |
 | `CLAUDE_CONFIG_DIR` | 既定の config dir。無ければ `~/.claude`。`--config-dir` が優先する |
 | `CCREEL_FZF_OPTS` | fzf に足す引数 |
 | `CCREEL_CLAUDE` | `claude` の代わりに起動するコマンド |
+| `CCREEL_PI` | `pi` の代わりに起動するコマンド |
 | `CCREEL_META_CACHE` | `list` と `pick` が一覧の組み立て結果を残すファイル。既定は `$XDG_CACHE_HOME/ccreel/meta.json`。`off` で残さない |
 | `XDG_CACHE_HOME` | mirror と一覧のキャッシュの置き場の基点 |
 

@@ -30,8 +30,8 @@ func Line(m session.Meta, now time.Time) string {
 	}
 	title = strings.Join(strings.Fields(title), " ")
 	var tags []string
-	if m.Agent != "" {
-		tags = append(tags, "["+m.Agent+"]")
+	if tag := m.Tag(); tag != "" {
+		tags = append(tags, "["+tag+"]")
 	}
 	if m.Repo != "" {
 		tags = append(tags, "@"+m.Repo)
@@ -151,7 +151,7 @@ func ResumeDir(cwd, home string) string {
 	return home
 }
 
-// Resume moves to dir and execs the target agent (claude / agy). The ccreel process is replaced by it.
+// Resume moves to dir and execs the target agent (claude / agy / pi). The ccreel process is replaced by it.
 func Resume(bin string, args []string, dir string, env []string) error {
 	path, err := exec.LookPath(bin)
 	if err != nil {
