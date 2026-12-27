@@ -1,128 +1,128 @@
-[🇯🇵 日本語](README.md) | [🇬🇧 English](README.en.md)
+[🇬🇧 English](README.md) | [🇯🇵 日本語](README.ja.md)
 
 # ccreel
 
 [![CI](https://github.com/yktsnet/ccreel/actions/workflows/ci.yml/badge.svg)](https://github.com/yktsnet/ccreel/actions/workflows/ci.yml)
 
-Claude Code の過去の会話を全部のリポから1つの一覧で探し、Enter ですぐ resume する CLI。
-Claude Code も1回の呼び出しで会話を探し、1本に決まればそのまま読む。
-ssh でつながる置き場（ハブ）を足せば、ほかの端末の会話も同じ一覧に並ぶ。
+A CLI that lists your past Claude Code conversations from every repo in one place and resumes the one you pick with Enter.
+Claude Code can search in a single call too, and reads the conversation straight away when one stands out.
+Add a hub, a store reachable over ssh, and conversations from your other machines join the same list.
 
-![demo: 全部のリポの会話から @app #417 で絞り込み、Enter で resume する](docs/demo/demo.gif)
+![demo: narrow conversations across all repos with @app #417, then press Enter to resume](docs/demo/demo.gif)
 
 ## Why
 
-CLI の Claude Code の `/resume` は、既定でいまのディレクトリの会話しか出さない（Ctrl+A で全部のリポに切り替える）。1本に2行を使うので1画面に十数本しか並ばず、中身はプレビューに切り替えないと見えない。
+In the Claude Code CLI, `/resume` shows only conversations from the current directory by default (Ctrl+A switches to all repos). Each entry takes two lines, so only a dozen or so fit on a screen, and you see the content only after switching to the preview.
 
-[claude-history](https://github.com/raine/claude-history) は、全部のリポの会話を探して読む道具である。選ぶとまず読む画面が開き、resume は機能の1つである。Claude Code 向けの skill は関連度の順位を返し、どれを読むかを Claude Code に任せる。
+[claude-history](https://github.com/raine/claude-history) is a tool for searching and reading conversations across all repos. Picking one first opens a viewer, and resuming is one of its features. Its skill for Claude Code returns a relevance ranking and leaves the choice of what to read to Claude Code.
 
-ccreel は resume のための道具である。全部のリポの会話を1行1本で並べ、Enter で最後に作業したディレクトリへ移って resume する。Claude Code から探すときは、ブランチ名の Issue 番号を最も強い手がかりにし、1本に決め切れたかまで返す。
+ccreel is a tool for resuming. It lists conversations from all repos one per line, and Enter moves to the directory you last worked in and resumes there. When Claude Code searches, the issue number in the branch name is the strongest signal, and ccreel also reports whether a single conversation stands out.
 
 | | `/resume` | claude-history | ccreel |
 |---|---|---|---|
-| 主な目的 | resume する | 会話を探して読む | 会話を探して resume する |
-| skill からも呼べるか | 呼べない | 呼べる | 呼べる |
-| 対応エージェント | Claude Code | Claude Code・Codex・Pi・OMP | Claude Code・Pi・Antigravity CLI |
-| 端末をまたいで一覧に出せるか | 出せない | 出せない | 出せる（ハブを置く） |
+| Main purpose | Resume | Find and read conversations | Find and resume conversations |
+| Callable from a skill | No | Yes | Yes |
+| Supported agents | Claude Code | Claude Code, Codex, Pi, OMP | Claude Code, Pi, Antigravity CLI |
+| Lists conversations across machines | No | No | Yes (with a hub) |
 
-## 一覧から選んで resume する
+## Pick from the list and resume
 
-`ccreel` と打つと、全部のリポ・全部の config dir のセッションが1行に1本ずつ新しい順に並ぶ。fzf は全画面で開き、右のペインには選んでいる会話の中身を出す。
-打った文字がそのまま絞り込みになる。`@app` でリポ、`#417` で Issue 番号、`*3h` や `*1d` で更新からの経過に絞れ、組み合わせてもよい。worktree で作業した会話は元のリポにまとまる。
-Enter で、その会話で最後に作業していたディレクトリへ移って resume する。Tab で複数を選ぶと、2本目からは tmux の新しいウィンドウで開く。
+Type `ccreel` and sessions from every repo and every config dir are listed one per line, newest first. fzf opens full screen, and the right pane shows the conversation under the cursor.
+What you type narrows the list as you go. Narrow by repo with `@app`, by issue number with `#417`, or by time since the last update with `*3h` or `*1d`, and combine them freely. Conversations held in a worktree are grouped under the original repo.
+Enter moves to the directory the conversation was last working in and resumes it. Select several with Tab, and the second one onward opens in new tmux windows.
 
-Pi と Antigravity CLI の会話も、データの置き場を `CCREEL_CONFIG_DIRS` に足すと同じ一覧に並び、それぞれ `pi` と `agy` で resume する。
+Add the data directories of Pi and Antigravity CLI to `CCREEL_CONFIG_DIRS`, and their conversations join the same list and resume in `pi` and `agy`.
 
 ```sh
 export CCREEL_CONFIG_DIRS=~/.claude:~/.pi/agent:~/.gemini/antigravity-cli
 ```
 
-行頭の `cl:`（Claude）や `ag:`（Antigravity）は、その会話で応答したモデルの略記で、打てば絞り込める。Pi の会話では最初に応答したモデルを表し、ほかのモデルは `qw:` のように名前の先頭2文字になる。
+The mark at the head of each row, such as `cl:` (Claude) or `ag:` (Antigravity), abbreviates the model that answered; type it to narrow the list. For Pi conversations it is the model that answered first, and other models show the first two letters of their name, such as `qw:`.
 
-Pi などから Claude Code を動かす拡張は、同じ会話の写しを Claude Code の履歴にも残すことがある。写しに記録された `entrypoint` を `CCREEL_HIDE_ENTRYPOINTS`（カンマ区切り）に書くと、一覧と検索から外れる。
+Extensions that run Claude Code from Pi or another tool can leave a copy of the conversation in Claude Code's history. List the `entrypoint` recorded in those copies in `CCREEL_HIDE_ENTRYPOINTS`, separated by commas, and they drop out of the list and searches.
 
-## Claude Code に探させる
+## Let Claude Code find it
 
-同梱の skill を入れると、Claude Code は `ccreel find` を1回呼ぶ。ccreel が候補に点を付け、1位が2位を十分に引き離していれば、その1本で決まりという意味の `decided: true` を返す。
-Claude Code はその1本を読み、決まらなければ読む前に候補を見せて聞く。
+With the bundled skill, Claude Code calls `ccreel find` once. ccreel scores the candidates, and when the top one is far enough ahead of the second, it returns `decided: true`, meaning that one is the answer.
+Claude Code reads that one; when nothing is decided, it shows the candidates and asks before reading.
 
 ```
-> #417 の続きをやりたい
+> I want to continue #417
 
 ⏺ ccreel find 417 --json
-  → decided: true  1c0e662e  @app #417「Lock invoices after month close」  issue #417 · body:417×6
+  → decided: true  1c0e662e  @app #417 "Lock invoices after month close"  issue #417 · body:417×6
 ⏺ ccreel outline 1c0e662e --json → ccreel show 1c0e662e --last 3 --json
-  （直前の3ターンを読んで、続きから答える）
+  (reads the last three turns and picks up from there)
 ```
 
-人が打つ `ccreel pick <言葉>` も `find` と同じ順位で並ぶ。点の付け方と判定の条件は [docs/search.md](docs/search.md)（英語）にある。
+`ccreel pick <words>`, which you type yourself, uses the same ranking as `find`. How scores are given and when a result counts as decided is in [docs/search.md](docs/search.md).
 
-## 複数の端末で使う
+## On several machines
 
-macOS で始めた会話はそのままでは Linux の端末の `claude --resume` に出てこない。
-ccreel では各端末がハブへ push し、`ccreel` を開くときに pull する。運んだ会話も手元の会話と同じ一覧と検索に載る。ハブは ssh と rsync が使えれば何でもよく、ccreel を入れる必要はない。
-ハブを常時動く Linux サーバーに置き、そこで Claude Code を Remote Control で動かすと、スマホの Claude アプリから全部の端末の会話を探せる。会話を書いた端末が起動していなくてもよい。
+A conversation started on macOS does not show up in `claude --resume` on a Linux machine.
+With ccreel, each machine pushes to the hub and pulls when you open `ccreel`. Conversations carried over join the same list and search as local ones. Any hub reachable with ssh and rsync will do, and it needs no ccreel.
+Put the hub on an always-on Linux server and run Claude Code there with Remote Control, and the Claude app on your phone can search conversations from every machine, even when the machine that wrote them is off.
 
 ```mermaid
 flowchart TD
-  subgraph A["端末 A（macOS）"]
+  subgraph A["Machine A (macOS)"]
     ca(["🤖 claude"])
   end
-  subgraph S["ハブのサーバー（VPS など）"]
-    hub[("🗄️ ハブ")]
-    rc(["🤖 claude（Remote Control）"])
+  subgraph S["Hub server (VPS, etc.)"]
+    hub[("🗄️ hub")]
+    rc(["🤖 claude (Remote Control)"])
   end
-  subgraph B["端末 B（Linux）"]
+  subgraph B["Machine B (Linux)"]
     fb{{"🔍 ccreel (fzf)"}} ==> rb(["▶️ claude --resume"])
   end
-  phone(["📱 Claude アプリ"])
+  phone(["📱 Claude app"])
   ca -.->|push| hub -.->|pull| fb
   phone -.-> rc -->|find| hub
 ```
 
-ホームのパスが違う端末どうしで同じセッションとして扱う仕組みは、[docs/sync.md](docs/sync.md)（英語）にある。
+How a session stays the same session across machines with different home paths is in [docs/sync.md](docs/sync.md).
 
 ## Quick Start
 
-### 1台で使う
+### On one machine
 
-手元に `claude`・`fzf`・`rg` が要る（Nix で入れれば一緒に入る）。
+You need `claude`, `fzf`, and `rg` (installing with Nix brings them along).
 
 ```sh
 nix profile install github:yktsnet/ccreel
-# または
-go install github.com/yktsnet/ccreel/cmd/ccreel@latest    # Go 1.24 以上
+# or
+go install github.com/yktsnet/ccreel/cmd/ccreel@latest    # Go 1.24 or later
 ```
 
-Claude Code から使うには、同梱の skill を入れる（Nix で入れた場合は `share/ccreel/skills/ccreel` にある）。
+To use it from Claude Code, install the bundled skill (with Nix, it is at `share/ccreel/skills/ccreel`).
 
 ```sh
 cp -r skills/ccreel ~/.claude/skills/
 ```
 
-あとは `ccreel` と打つ。
+Then type `ccreel`.
 
-### 複数の端末で使う
+### On several machines
 
-各端末には `rsync`・`ssh` も要る。ハブには ssh の鍵認証でログインでき、`rsync`・`sh`・`find`・`stat` があれば足りる。
-各端末でハブの宛先を決め、push を毎分呼ぶ。変わったものが無い回はハブにつながずに終わる。
+Each machine also needs `rsync` and `ssh`. The hub needs only ssh key login and `rsync`, `sh`, `find`, and `stat`.
+On each machine, set the hub and call push every minute. A run with nothing changed finishes without connecting to the hub.
 
 ```sh
-export CCREEL_HUB=<hub-host>:ccreel-hub     # ssh の先。手元のディレクトリも指定できる
-ccreel push                                 # 初回は手元の履歴を全部送る
-ccreel push --config-dir ~/.pi/agent        # Pi の会話も送るとき
+export CCREEL_HUB=<hub-host>:ccreel-hub     # an ssh destination; a local directory also works
+ccreel push                                 # the first run sends all local history
+ccreel push --config-dir ~/.pi/agent        # when you want Pi conversations sent as well
 ```
 
 ```cron
 * * * * * CCREEL_HUB=<hub-host>:ccreel-hub ccreel push
 ```
 
-ハブを置いたサーバーにスマホからつなぐなら、サーバーにも ccreel と skill を入れ、宛先には手元のディレクトリを渡して push だけを毎分呼ぶ。
-サーバーは pull しない。代わりに `find`・`search`・`show` などの読むだけのコマンドが、ハブを直に読む（[docs/sync.md](docs/sync.md#reading-on-the-server-that-hosts-the-hub)）。
+To reach the hub server from your phone, install ccreel and the skill there too, give it the local directory as the hub, and call only push every minute.
+The server does not pull. Instead, read-only commands such as `find`, `search`, and `show` read the hub directly ([docs/sync.md](docs/sync.md#reading-on-the-server-that-hosts-the-hub)).
 
 ```sh
-export CCREEL_HUB=$HOME/ccreel-hub          # ハブ自身なので手元のディレクトリを渡す
-claude --remote-control                     # スマホの Claude アプリからつなぐ
+export CCREEL_HUB=$HOME/ccreel-hub          # the hub itself, so a local directory
+claude --remote-control                     # connect from the Claude app on your phone
 ```
 
 ```cron
@@ -132,48 +132,48 @@ claude --remote-control                     # スマホの Claude アプリか�
 ## Usage
 
 ```sh
-ccreel                          # pull してから fzf を開く（= ccreel pick）
-ccreel pick 締め処理            # 言葉に当たったセッションだけを、find と同じ順位で並べる
-ccreel resume 1c0e662e          # ID の先頭で引いて resume する
+ccreel                          # pull, then open fzf (= ccreel pick)
+ccreel pick month-close         # list only sessions matching the words, ranked like find
+ccreel resume 1c0e662e          # look up by ID prefix and resume
 
-ccreel find 417 @app --json     # 順位付きの候補と、決め切れたかどうか
-ccreel list --since 1d --json   # 直近24時間の作業の一覧
-ccreel outline 1c0e662e --json  # 1ターン1行の目次
+ccreel find 417 @app --json     # ranked candidates and whether one was decided
+ccreel list --since 1d --json   # work from the last 24 hours
+ccreel outline 1c0e662e --json  # table of contents, one line per turn
 ccreel show 1c0e662e --last 3 --json
-ccreel search "締め処理" --json
+ccreel search "month-close" --json
 ```
 
-fzf の操作・JSON の項目・環境変数・フラグは [docs/usage.md](docs/usage.md)（英語）にある。
+fzf keys, JSON fields, environment variables, and flags are in [docs/usage.md](docs/usage.md).
 
-`list --json` と `show --json` を読めば、ほかの道具からもセッションを扱える。たとえば [codeview](https://github.com/yktsnet/codeview#extensions) には、セッションの一覧と本文を、コードや Issue と同じサイトのページにする拡張の例がある。
+Other tools can work with sessions by reading `list --json` and `show --json`. For example, [codeview](https://github.com/yktsnet/codeview#extensions) ships an example extension that turns the session list and each session into pages on the same site as your code and issues.
 
 ## Design Decisions
 
-- **1本に決め切れたかを CLI が点差で判定する**: Claude Code に判断させず、同じ履歴に同じ依頼をすれば、同じ候補と同じ判定が返る
-- **索引 DB を持たず、rg で候補を絞ってから読む**: 手元の履歴（約1.4GB）で `find` が1秒かからない
-- **ハブは置き場だけにし、一覧・検索・resume は手元の config dir にある会話で行う**: 検索が速く、オフラインでも動き、Claude Code が何度呼んでもハブまで行かない
+- **The CLI decides by score margin whether one conversation is decided**: Claude Code does not make that call, and the same request on the same history returns the same candidates and the same decision
+- **No index DB; rg narrows candidates before reading**: `find` takes under a second on about 1.4 GB of local history
+- **The hub only stores; listing, search, and resume run on the local copy**: search is fast, works offline, and Claude Code never reaches the hub however often it calls
 
-ほかの判断と技術の選定理由は [docs/design-decisions.md](docs/design-decisions.md)（英語）にある。
+Other decisions and the reasons behind the tech choices are in [docs/design-decisions.md](docs/design-decisions.md).
 
 ## Scope
 
-macOS と Linux（WSL を含む）で、2台の端末と2つの config dir で使っている。ハブを置いた Linux サーバーは、スマホからつなぐ先も兼ねている。
+Used on macOS and Linux (including WSL), with two machines and two config dirs. The Linux server holding the hub doubles as the entry point from a phone.
 
-1台で使うとき:
+On one machine:
 
-- 一覧には `claude -p` で動かしたセッションと、発言が1回だけのセッションを出さない（発言が1回のものは `--all` で出る）
-- 一覧の `#番号` はブランチ名か worktree の名前に入れた番号から取る
-- MCP サーバー・索引 DB・LLM によるタイトルの生成は持たない
+- The list leaves out sessions run with `claude -p` and sessions with a single prompt (`--all` shows the single-prompt ones)
+- The `#number` in the list comes from a number you put in the branch or worktree name
+- No MCP server, no index DB, and no LLM-generated titles
 
-複数の端末で使うとき:
+On several machines:
 
-- 同じセッションを2台で同時に書くと、ハブでは更新の新しい方が残る
-- 手元へ pull するのは直近30日まで。それより古いセッションはハブにだけある
-- ハブにしか無いセッションは、ハブを置いたサーバーで読めるが、resume はできない
-- 付属物（サブエージェントの記録・退避したツール出力）は運ばない
-- Antigravity CLI の会話はハブへ送られず、その端末の一覧にだけ出る
+- If two machines write the same session at once, the hub keeps the newer one
+- Only the last 30 days are pulled locally; older sessions live only on the hub
+- Sessions only on the hub can be read on the server holding the hub, but not resumed
+- Attachments (subagent transcripts, offloaded tool output) are not carried
+- Antigravity CLI conversations are not sent to the hub and appear only on the machine that holds them
 
-テストで裏付けた振る舞いは [docs/guarantees.md](docs/guarantees.md)（英語）にある。そこに載っていない振る舞いは、予告なく変わることがある。
+Behavior backed by tests is in [docs/guarantees.md](docs/guarantees.md). Behavior not listed there may change without notice.
 
 ## License
 
