@@ -263,7 +263,7 @@ const copySlack = 5 * time.Minute
 
 // DropCopies removes sessions of other agents that are copies of a Pi session in metas: they start with the same
 // prompt and lie within its time span. One continued outside Pi afterwards runs past the span and stays.
-// Sessions run only from an entrypoint in hidden go too, which also covers copies that start midway through the Pi session.
+// It also removes sessions run only from an entrypoint in hidden, which covers copies that start midway through the Pi session.
 func DropCopies(metas []Meta, hidden []string) []Meta {
 	if len(hidden) > 0 {
 		var kept []Meta

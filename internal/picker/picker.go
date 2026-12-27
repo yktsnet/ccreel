@@ -21,7 +21,7 @@ const (
 )
 
 // Mark is the two-letter abbreviation of what answered in the session: cl: for Claude, ag: for Antigravity, and the
-// head of the model name for other models used in Pi. Which agent recorded it is left to the preview.
+// first two letters of the model name for other models used in Pi. Which agent recorded it is left to the preview.
 func Mark(m session.Meta) string {
 	name := m.Agent
 	switch {

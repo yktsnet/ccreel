@@ -105,7 +105,7 @@ func (h Hub) listRecent(rel string, days int) ([]remoteFile, error) {
 	var list []remoteFile
 	for _, line := range strings.Split(string(out), "\n") {
 		var f remoteFile
-		// Pi keeps spaces of the path in project names
+		// Pi project names keep the spaces in the path
 		mtime, p, _ := strings.Cut(line, " ")
 		var err error
 		if f.MTime, err = strconv.ParseInt(mtime, 10, 64); err != nil {

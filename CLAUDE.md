@@ -79,7 +79,7 @@ The list does not show sessions run with `claude -p` (jsonl `entrypoint` is `sdk
 `list` and `pick` also exclude sessions with a single prompt by default; `--all` shows them. `find` and `search`, which search by words, do not exclude them.
 The repo is decided from the cwd where it was launched. Only for sessions launched in home is it decided from the last cwd. The place resume moves to is the last cwd.
 
-A config dir can also be a Pi data directory (`~/.pi/agent`). The picker marks each row with a two-letter abbreviation of the model that answered (`cl:`, `ag:`); `list` shows Pi sessions as `[pi:<model>]`, where the model is the one that answered first and does not change when the model is switched later. They reopen with `pi --session <path>`. Extensions that run another agent under Pi leave a copy in that agent's history; `DropCopies` hides those from `list`, `pick`, `find` and `search`, along with Claude Code sessions run only by an entrypoint in `CCREEL_HIDE_ENTRYPOINTS`. An extension that moves a Pi session to a worktree can record it as a custom entry `workdir` with the path in `data.dir`; the Issue number is read from there.
+A config dir can also be a Pi data directory (`~/.pi/agent`). The picker marks each row with a two-letter abbreviation of the model that answered (`cl:`, `ag:`); `list` shows Pi sessions as `[pi:<model>]`, where the model is the one that answered first and does not change when the model is switched later. They reopen with `pi --session <path>`. Extensions that run another agent under Pi leave a copy in that agent's history; `DropCopies` hides those from `list`, `pick`, `find`, and `search`, along with Claude Code sessions run only by an entrypoint in `CCREEL_HIDE_ENTRYPOINTS`. An extension that moves a Pi session to a worktree can record it as a custom entry `workdir` with the path in `data.dir`; the Issue number is read from there.
 
 The config dir is `--config-dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`.
 Subcommands other than `push` and `pull` also search the config dirs in `CCREEL_CONFIG_DIRS` (colon-separated).
@@ -117,7 +117,7 @@ to look at run time or counts, and do not leave the output in the repo.
 
 ## Guarantees
 
-What the `ccreel` CLI's subcommands and output, the shape of the data placed on the hub, the promises of push and pull, and the `find` ranking the bundled skill relies on promise is written as `// Guarantee: <one English sentence>` right before the test that holds it. The look of the fzf screen, operations checked by hand, and internals (such as the provisional-ranking hit count staying the same where rg is absent) are not guarantees.
+Guarantees cover the `ccreel` CLI's subcommands and output, the shape of the data placed on the hub, the behavior of push and pull, and the `find` ranking the bundled skill relies on. Each is written as `// Guarantee: <one English sentence>` right before the test that holds it. The look of the fzf screen, operations checked by hand, and internals (such as the provisional-ranking hit count staying the same where rg is absent) are not guarantees.
 
 - Before adding, changing or removing a guarantee, put the English sentence and its Japanese translation in the issue's 保証 section and get the user's approval
 - After editing the comments, regenerate `docs/guarantees.md` with `python3 .claude/scripts/guarantees.py list --write`. Do not edit it by hand
