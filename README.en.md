@@ -39,6 +39,8 @@ export CCREEL_CONFIG_DIRS=~/.claude:~/.pi/agent:~/.gemini/antigravity-cli
 
 The mark at the head of each row, such as `cl:` (Claude) or `ag:` (Antigravity), abbreviates the model that answered; type it to narrow the list. For Pi conversations it is the model that answered first, and other models show the first two letters of their name, such as `qw:`.
 
+Extensions that run Claude Code from Pi or another tool can leave a copy of the conversation in Claude Code's history. List the `entrypoint` recorded in those copies in `CCREEL_HIDE_ENTRYPOINTS`, separated by commas, and they drop out of the list and searches.
+
 ## Let Claude Code find it
 
 With the bundled skill, Claude Code calls `ccreel find` once. ccreel scores the candidates, and when the top one is far enough ahead of the second, it returns `decided: true`, meaning that one is the answer.
@@ -108,6 +110,7 @@ On each machine, set the hub and call push every minute. A run with nothing chan
 ```sh
 export CCREEL_HUB=<hub-host>:ccreel-hub     # an ssh destination; a local directory also works
 ccreel push                                 # the first run sends all local history
+ccreel push --config-dir ~/.pi/agent        # when you want Pi conversations sent as well
 ```
 
 ```cron
@@ -168,7 +171,7 @@ On several machines:
 - Only the last 30 days are pulled locally; older sessions live only on the hub
 - Sessions only on the hub can be read on the server holding the hub, but not resumed
 - Attachments (subagent transcripts, offloaded tool output) are not carried
-- Pi and Antigravity CLI conversations are not sent to the hub and appear only on the machine that holds them
+- Antigravity CLI conversations are not sent to the hub and appear only on the machine that holds them
 
 Behavior backed by tests is in [docs/guarantees.md](docs/guarantees.md). Behavior not listed there may change without notice.
 

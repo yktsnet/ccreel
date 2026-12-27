@@ -73,12 +73,104 @@ func TestPiSessions(t *testing.T) {
 			}
 		}
 	}
+}
 
-	hub := t.TempDir()
-	var out bytes.Buffer
-	if err := runPush([]string{"--config-dir", root, "--hub", hub}, &out, &out); err == nil || !strings.Contains(err.Error(), "local-only") {
-		t.Errorf("runPush = %v, want local-only error", err)
+// Guarantee: list and find leave out the session in PI_SESSION_ID (the Pi that is calling them).
+func TestCurrentPiSessionIsLeftOut(t *testing.T) {
+	root := writePiSession(t, piBody)
+	for _, c := range []struct {
+		current string
+		want    bool
+	}{{"", true}, {piID, false}} {
+		t.Setenv("PI_SESSION_ID", c.current)
+		for name, run := range map[string]func(*bytes.Buffer) error{
+			"list": func(w *bytes.Buffer) error { return runList([]string{"--config-dir", root}, w, w) },
+			"find": func(w *bytes.Buffer) error { return runFind([]string{"tunnel", "--config-dir", root}, w, w) },
+		} {
+			var out bytes.Buffer
+			if err := run(&out); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(out.String(), "eeeeeeee"); got != c.want {
+				t.Errorf("%s with PI_SESSION_ID=%q: listed = %v", name, c.current, got)
+			}
+		}
 	}
+}
+
+// Guarantee: list and find take the Issue number of a Pi session from the worktree recorded in a custom entry "workdir", and keep it after the session leaves the worktree.
+func TestPiIssueFromWorkdir(t *testing.T) {
+	root := writePiSession(t, piBody+
+		`{"type":"custom","customType":"workdir","data":{"base":"/work/demo","dir":"/work/demo/.claude/worktrees/42-fix-tunnel"},"id":"a","timestamp":"2026-03-01T10:05:00Z"}
+{"type":"custom","customType":"workdir","data":{},"id":"b","timestamp":"2026-03-01T10:06:00Z"}
+`)
+	for name, run := range map[string]func(*bytes.Buffer) error{
+		"list": func(w *bytes.Buffer) error { return runList([]string{"--issue", "42", "--config-dir", root}, w, w) },
+		"find": func(w *bytes.Buffer) error { return runFind([]string{"#42", "--config-dir", root}, w, w) },
+	} {
+		var out bytes.Buffer
+		if err := run(&out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "eeeeeeee") {
+			t.Errorf("%s: %q", name, out.String())
+		}
+	}
+}
+
+// Guarantee: list, find and search leave out a Claude Code session run only by an entrypoint in CCREEL_HIDE_ENTRYPOINTS, and keep one also run by another entrypoint.
+func TestHideEntrypoints(t *testing.T) {
+	root := t.TempDir()
+	line := func(entrypoint string) string {
+		return `{"type":"user","cwd":"/work/demo","entrypoint":"` + entrypoint + `","timestamp":"2026-03-01T10:01:00Z","message":{"role":"user","content":"Check the tunnel"}}` + "\n"
+	}
+	dir := filepath.Join(root, "projects", "-work-demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for id, body := range map[string]string{
+		"aaaaaaaa-1": line("my-tool") + line("my-tool"),
+		"bbbbbbbb-1": line("my-tool") + line("cli"),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CCREEL_CONFIG_DIRS", "")
+	t.Setenv("CCREEL_HUB", "")
+	t.Setenv("CCREEL_META_CACHE", "off")
+	for _, hide := range []string{"", "other,my-tool"} {
+		t.Setenv("CCREEL_HIDE_ENTRYPOINTS", hide)
+		for name, run := range map[string]func(*bytes.Buffer) error{
+			"list":   func(w *bytes.Buffer) error { return runList([]string{"--config-dir", root}, w, w) },
+			"find":   func(w *bytes.Buffer) error { return runFind([]string{"tunnel", "--config-dir", root}, w, w) },
+			"search": func(w *bytes.Buffer) error { return runSearch([]string{"tunnel", "--config-dir", root}, w, w) },
+		} {
+			var out bytes.Buffer
+			if err := run(&out); err != nil {
+				t.Fatal(err)
+			}
+			if s := out.String(); strings.Contains(s, "aaaaaaaa") != (hide == "") || !strings.Contains(s, "bbbbbbbb") {
+				t.Errorf("%s with %q:\n%s", name, hide, s)
+			}
+		}
+	}
+}
+
+func writePiSession(t *testing.T, body string) string {
+	t.Helper()
+	root := t.TempDir()
+	p := filepath.Join(root, "sessions", "--work-demo--", "2026-03-01T10-00-00-000Z_"+piID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CCREEL_CONFIG_DIRS", "")
+	t.Setenv("CCREEL_HUB", "")
+	t.Setenv("CCREEL_META_CACHE", "off")
+	return root
 }
 
 // Guarantee: list, find and search leave out a session of another agent that is only the copy of a listed Pi session, and keep one continued after it.

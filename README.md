@@ -39,6 +39,8 @@ export CCREEL_CONFIG_DIRS=~/.claude:~/.pi/agent:~/.gemini/antigravity-cli
 
 行頭の `cl:`（Claude）や `ag:`（Antigravity）は、その会話で応答したモデルの略記で、打てば絞り込める。Pi の会話では最初に応答したモデルを表し、ほかのモデルは `qw:` のように名前の先頭2文字になる。
 
+Pi などから Claude Code を動かす拡張は、同じ会話の写しを Claude Code の履歴にも残すことがある。写しに記録された `entrypoint` を `CCREEL_HIDE_ENTRYPOINTS`（カンマ区切り）に書くと、一覧と検索から外れる。
+
 ## Claude Code に探させる
 
 同梱の skill を入れると、Claude Code は `ccreel find` を1回呼ぶ。ccreel が候補に点を付け、1位が2位を十分に引き離していれば、その1本で決まりという意味の `decided: true` を返す。
@@ -108,6 +110,7 @@ cp -r skills/ccreel ~/.claude/skills/
 ```sh
 export CCREEL_HUB=<hub-host>:ccreel-hub     # ssh の先。手元のディレクトリも指定できる
 ccreel push                                 # 初回は手元の履歴を全部送る
+ccreel push --config-dir ~/.pi/agent        # Pi の会話も送るとき
 ```
 
 ```cron
@@ -168,7 +171,7 @@ macOS と Linux（WSL を含む）で、2台の端末と2つの config dir で�
 - 手元へ pull するのは直近30日まで。それより古いセッションはハブにだけある
 - ハブにしか無いセッションは、ハブを置いたサーバーで読めるが、resume はできない
 - 付属物（サブエージェントの記録・退避したツール出力）は運ばない
-- Pi と Antigravity CLI の会話はハブへ送られず、その端末の一覧にだけ出る
+- Antigravity CLI の会話はハブへ送られず、その端末の一覧にだけ出る
 
 テストで裏付けた振る舞いは [docs/guarantees.md](docs/guarantees.md)（英語）にある。そこに載っていない振る舞いは、予告なく変わることがある。
 

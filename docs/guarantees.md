@@ -61,6 +61,9 @@ Behavior not listed here is not a promise and may change without notice.
 
 | Guarantee | Test |
 |---|---|
+| list and find leave out the session in PI_SESSION_ID (the Pi that is calling them). | `TestCurrentPiSessionIsLeftOut` |
+| list and find take the Issue number of a Pi session from the worktree recorded in a custom entry "workdir", and keep it after the session leaves the worktree. | `TestPiIssueFromWorkdir` |
+| list, find and search leave out a Claude Code session run only by an entrypoint in CCREEL_HIDE_ENTRYPOINTS, and keep one also run by another entrypoint. | `TestHideEntrypoints` |
 | list, find and search leave out a session of another agent that is only the copy of a listed Pi session, and keep one continued after it. | `TestPiCopiesAreHidden` |
 
 ## internal/finder/finder_test.go
@@ -103,6 +106,8 @@ Behavior not listed here is not a promise and may change without notice.
 | Pull turns a session sent by another device back into the local form (its own home) and writes it into the config dir. | `TestPushThenPullAcrossMachines` |
 | Pull keeps the original modification time of the sessions it writes. | `TestPushThenPullAcrossMachines` |
 | When the hub has nothing newer than the local copy, Pull takes nothing from the hub. | `TestPushThenPullAcrossMachines` |
+| Push and Pull carry the sessions of a Pi data directory between devices, turning the home in the project name and in "cwd" into the local one. | `TestPiSessionsAcrossMachines` |
+| Push does not send the sessions of Pi subagents. | `TestPiSessionsAcrossMachines` |
 | Pull does not overwrite a session whose local copy is newer. | `TestNewerSideWins` |
 | A session appended to locally arrives through Pull on the other device after it is pushed. | `TestNewerSideWins` |
 | Push does not send a local session whose last update is older than KeepDays. | `TestPullWindowAndPrune` |

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -47,11 +48,6 @@ func (h Hub) rsyncPath(rel string) string {
 	return h.Host + ":" + p
 }
 
-// projects is the projects directory per config dir (relative to Root).
-func projectsRel(configName string) string {
-	return configName + "/projects/"
-}
-
 // sh runs a POSIX sh script on the hub side. The same script runs for local and ssh hubs,
 // so what passed the tests works as is on a real remote hub.
 func (h Hub) sh(script string, stdin io.Reader) ([]byte, error) {
@@ -76,17 +72,17 @@ func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-func (h Hub) dir(configName string) string {
-	return quote(strings.TrimRight(h.Root, "/") + "/" + projectsRel(configName))
+func (h Hub) dir(rel string) string {
+	return quote(strings.TrimRight(h.Root, "/") + "/" + rel)
 }
 
 // destArgs are the args that let push's rsync create the destination directory. Over ssh, mkdir runs
 // before starting the receiving rsync, to avoid an extra ssh connection just for mkdir.
-func (h Hub) destArgs(configName string) ([]string, error) {
+func (h Hub) destArgs(rel string) ([]string, error) {
 	if h.Host == "" {
-		return nil, os.MkdirAll(strings.TrimRight(h.Root, "/")+"/"+projectsRel(configName), 0o755)
+		return nil, os.MkdirAll(strings.TrimRight(h.Root, "/")+"/"+rel, 0o755)
 	}
-	return []string{"--rsync-path", "mkdir -p " + h.dir(configName) + " && rsync"}, nil
+	return []string{"--rsync-path", "mkdir -p " + h.dir(rel) + " && rsync"}, nil
 }
 
 // remoteFile is one session on the hub. Path is relative to projects.
@@ -98,10 +94,10 @@ type remoteFile struct {
 // listRecent returns sessions updated within days days, with their mtimes.
 // pull rsyncs only those newer than the local mirror, so it normally takes a single ssh.
 // The stat format differs between GNU and BSD, so if the GNU form fails, retry with the BSD form.
-func (h Hub) listRecent(configName string, days int) ([]remoteFile, error) {
+func (h Hub) listRecent(rel string, days int) ([]remoteFile, error) {
 	find := fmt.Sprintf(`find . -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mtime -%d`, days)
 	script := fmt.Sprintf(`cd %s 2>/dev/null || exit 0
-%s -exec stat -c '%%Y %%n' {} + 2>/dev/null || %s -exec stat -f '%%m %%N' {} +`, h.dir(configName), find, find)
+%s -exec stat -c '%%Y %%n' {} + 2>/dev/null || %s -exec stat -f '%%m %%N' {} +`, h.dir(rel), find, find)
 	out, err := h.sh(script, nil)
 	if err != nil {
 		return nil, err
@@ -109,8 +105,10 @@ func (h Hub) listRecent(configName string, days int) ([]remoteFile, error) {
 	var list []remoteFile
 	for _, line := range strings.Split(string(out), "\n") {
 		var f remoteFile
-		var p string
-		if _, err := fmt.Sscanf(line, "%d %s", &f.MTime, &p); err != nil {
+		// Pi keeps spaces of the path in project names
+		mtime, p, _ := strings.Cut(line, " ")
+		var err error
+		if f.MTime, err = strconv.ParseInt(mtime, 10, 64); err != nil {
 			continue
 		}
 		f.Path = strings.TrimPrefix(p, "./")
@@ -122,10 +120,10 @@ func (h Hub) listRecent(configName string, days int) ([]remoteFile, error) {
 }
 
 // prune deletes sessions last updated more than days days ago.
-func (h Hub) prune(configName string, days int) error {
+func (h Hub) prune(rel string, days int) error {
 	script := fmt.Sprintf(`cd %s 2>/dev/null || exit 0
 find . -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mtime +%d -exec rm -f {} +
-find . -mindepth 1 -maxdepth 1 -type d -empty -exec rmdir {} +`, h.dir(configName), days)
+find . -mindepth 1 -maxdepth 1 -type d -empty -exec rmdir {} +`, h.dir(rel), days)
 	_, err := h.sh(script, nil)
 	return err
 }

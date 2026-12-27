@@ -34,6 +34,8 @@ type Meta struct {
 	Prompts     int       `json:"prompts"`
 	Started     time.Time `json:"started"`
 	Updated     time.Time `json:"updated"`
+	// Entrypoint is what ran Claude Code (cli, or the name an embedding tool sends), when it is the same in the whole session
+	Entrypoint string `json:"entrypoint,omitempty"`
 	// A session run with claude -p. Not a human conversation, so not listed
 	Headless bool `json:"-"`
 	// per word passed to ScanAllTerms, the number of prompts and text responses containing it. Tool input/output is not counted
@@ -50,7 +52,7 @@ func (m Meta) Tag() string {
 
 // IsLocalOnly reports whether configDir belongs to an agent whose sessions the hub does not carry.
 func IsLocalOnly(configDir string) bool {
-	return IsAgyDir(configDir) || IsPiDir(configDir)
+	return IsAgyDir(configDir)
 }
 
 // Discover returns the sessions directly under projects, the transcripts under Antigravity's brain and Pi's sessions.
@@ -196,6 +198,7 @@ func scan(path string, terms []string) (Meta, error) {
 	var firstCWD string
 	var branch, cwd string
 	var custom string
+	entrypoints := map[string]bool{}
 	lower := make([]string, len(terms))
 	for i, t := range terms {
 		lower[i] = strings.ToLower(t)
@@ -226,6 +229,9 @@ func scan(path string, terms []string) (Meta, error) {
 			if firstCWD == "" {
 				firstCWD = m.CWD
 			}
+		}
+		if r.Entrypoint != "" {
+			entrypoints[r.Entrypoint] = true
 		}
 		if r.Entrypoint == "sdk-cli" {
 			m.Headless = true
@@ -269,6 +275,11 @@ func scan(path string, terms []string) (Meta, error) {
 	})
 	if err != nil {
 		return m, err
+	}
+	if len(entrypoints) == 1 {
+		for e := range entrypoints {
+			m.Entrypoint = e
+		}
 	}
 	if m.Updated.IsZero() {
 		if fi, err := os.Stat(path); err == nil {

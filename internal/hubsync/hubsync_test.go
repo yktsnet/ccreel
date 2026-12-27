@@ -127,6 +127,52 @@ func TestPushThenPullAcrossMachines(t *testing.T) {
 	}
 }
 
+// Guarantee: Push and Pull carry the sessions of a Pi data directory between devices, turning the home in the project name and in "cwd" into the local one.
+// Guarantee: Push does not send the sessions of Pi subagents.
+func TestPiSessionsAcrossMachines(t *testing.T) {
+	linux, mac, hubRoot := setup(t)
+	now := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, m := range []*machine{&linux, &mac} {
+		m.opt.ConfigDir = filepath.Join(filepath.Dir(m.opt.ConfigDir), "agent")
+		if err := os.MkdirAll(filepath.Join(m.opt.ConfigDir, "sessions"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := "2026-03-01T10-00-00-000Z_" + idA + ".jsonl"
+	put := func(rel string) {
+		p := filepath.Join(mac.opt.ConfigDir, "sessions", rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(`{"type":"session","cwd":"/Users/alice/src/my demo"}`+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("--Users-alice-src-my demo--/" + name)
+	put("--Users-alice-src-my demo--/" + idA + "/" + name)
+
+	if _, err := Push(mac.opt); err != nil {
+		t.Fatal(err)
+	}
+	onHub := filepath.Join(hubRoot, "agent", "sessions", "--~-src-my demo--")
+	if got := read(t, filepath.Join(onHub, name)); got != `{"type":"session","cwd":"~/src/my demo"}`+"\n" {
+		t.Errorf("hub content = %q", got)
+	}
+	if exists(filepath.Join(onHub, idA)) {
+		t.Error("the subagent session was pushed")
+	}
+	if _, err := Pull(linux.opt); err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(linux.opt.ConfigDir, "sessions", "--home-alice-src-my demo--", name)
+	if got := read(t, local); got != `{"type":"session","cwd":"/home/alice/src/my demo"}`+"\n" {
+		t.Errorf("local content = %q", got)
+	}
+}
+
 // Guarantee: Pull does not overwrite a session whose local copy is newer.
 // Guarantee: A session appended to locally arrives through Pull on the other device after it is pushed.
 func TestNewerSideWins(t *testing.T) {

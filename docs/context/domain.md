@@ -5,6 +5,8 @@ Names and boundaries of the things ccreel handles.
 - **Session**: one `projects/<project name>/<uuid>.jsonl`. Append-only, and each is written on only one device.
   The UUID is the session's identity; the project name is just where it sits. Moving to a worktree or the like midway can
   split the same UUID across several projects. Then use the most recently updated one
+- **Pi session**: one `sessions/--<cwd>--/<time>_<uuid>.jsonl` under a Pi data directory. The hub carries it like a Claude Code
+  session, with the home in the project name as `~` (`--home-<user>-src-x--` → `--~-src-x--`)
 - **Attachments**: `subagents/`, `tool-results/` and `workflows/` under `<uuid>/`. They hold the exchanges inside subagents,
   offloaded large tool output and so on. resume does not need them. They are not carried to the hub or listed
 - **config dir**: a location switched by `CLAUDE_CONFIG_DIR`, such as `~/.claude` or `~/.claude-work`.
