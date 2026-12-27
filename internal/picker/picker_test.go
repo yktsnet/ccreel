@@ -111,3 +111,13 @@ func TestSelectedIDs(t *testing.T) {
 		t.Errorf("selectedIDs of empty output = %q, want none", got)
 	}
 }
+
+func TestMarkOnlyWhenAgentsAreMixed(t *testing.T) {
+	claude, pi := session.Meta{ID: "a"}, session.Meta{ID: "b", Agent: session.AgentPi}
+	if mixed([]session.Meta{claude, claude}) || !mixed([]session.Meta{claude, pi}) {
+		t.Error("mixed should be true only for lists with several agents")
+	}
+	if !strings.Contains(mark(claude), "claude") || !strings.Contains(mark(pi), "pi    ") {
+		t.Errorf("marks = %q, %q", mark(claude), mark(pi))
+	}
+}

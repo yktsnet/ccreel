@@ -42,6 +42,27 @@ func Line(m session.Meta, now time.Time) string {
 	return fmt.Sprintf("%s\t%s\t%s%s%s\t%s%s%s", m.ID, title, dim, strings.Join(tags, " "), reset, dim, Ago(m.Updated, now), reset)
 }
 
+// Color per agent, so the kinds can be told apart without reading
+var markColor = map[string]string{"claude": "\x1b[33m", session.AgentAgy: "\x1b[34m", session.AgentPi: "\x1b[35m"}
+
+// mark is the agent name put at the head of the title when the list mixes agents.
+func mark(m session.Meta) string {
+	name := m.Agent
+	if name == "" {
+		name = "claude"
+	}
+	return fmt.Sprintf("%s%-6s%s ", markColor[name], name, reset)
+}
+
+func mixed(metas []session.Meta) bool {
+	for _, m := range metas {
+		if m.Agent != metas[0].Agent {
+			return true
+		}
+	}
+	return false
+}
+
 // Ago is the rough update time shown in the list. Within 24 hours, elapsed time (*now under 1 minute, minutes *12m under 60 minutes, else hours *23h);
 // before that, days of elapsed time counted in 24-hour units (*1d to *9d); 10 days or older, weeks (2w).
 // Days are 24 hours, not calendar days, so work finished across midnight can be searched as one stretch.
@@ -81,8 +102,14 @@ func Pick(metas []session.Meta, o Options) ([]string, error) {
 	}
 	var in bytes.Buffer
 	now := time.Now()
+	showMark := mixed(metas)
 	for _, m := range metas {
-		in.WriteString(Line(m, now))
+		line := Line(m, now)
+		if showMark {
+			id, rest, _ := strings.Cut(line, "\t")
+			line = id + "\t" + mark(m) + rest
+		}
+		in.WriteString(line)
 		in.WriteByte('\n')
 	}
 	preview := fmt.Sprintf("%s preview {1} --config-dir %s", shellQuote(o.Self), shellQuote(o.ConfigDir))
