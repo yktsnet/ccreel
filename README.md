@@ -55,7 +55,7 @@ Claude Code はその1本を読み、決まらなければ読む前に候補を�
   （直前の3ターンを読んで、続きから答える）
 ```
 
-人が打つ `ccreel pick <言葉>` も `find` と同じ順位で並ぶ。点の付け方と判定の条件は [docs/search.md](docs/search.md) にある。
+人が打つ `ccreel pick <言葉>` も `find` と同じ順位で並ぶ。点の付け方と判定の条件は [docs/search.md](docs/search.md)（英語）にある。
 
 ## 複数の端末で使う
 
@@ -80,7 +80,7 @@ flowchart TD
   phone -.-> rc -->|find| hub
 ```
 
-ホームのパスが違う端末どうしで同じセッションとして扱う仕組みは、[docs/sync.md](docs/sync.md) にある。
+ホームのパスが違う端末どうしで同じセッションとして扱う仕組みは、[docs/sync.md](docs/sync.md)（英語）にある。
 
 ## Quick Start
 
@@ -118,7 +118,7 @@ ccreel push --config-dir ~/.pi/agent        # Pi の会話も送るとき
 ```
 
 ハブを置いたサーバーにスマホからつなぐなら、サーバーにも ccreel と skill を入れ、宛先には手元のディレクトリを渡して push だけを毎分呼ぶ。
-サーバーは pull しない。代わりに `find`・`search`・`show` などの読むだけのコマンドが、ハブを直に読む（[docs/sync.md](docs/sync.md#ハブを置いたサーバーで読む)）。
+サーバーは pull しない。代わりに `find`・`search`・`show` などの読むだけのコマンドが、ハブを直に読む（[docs/sync.md](docs/sync.md#reading-on-the-server-that-hosts-the-hub)）。
 
 ```sh
 export CCREEL_HUB=$HOME/ccreel-hub          # ハブ自身なので手元のディレクトリを渡す
@@ -143,7 +143,7 @@ ccreel show 1c0e662e --last 3 --json
 ccreel search "締め処理" --json
 ```
 
-fzf の操作・JSON の項目・環境変数・フラグは [docs/usage.md](docs/usage.md) にある。
+fzf の操作・JSON の項目・環境変数・フラグは [docs/usage.md](docs/usage.md)（英語）にある。
 
 `list --json` と `show --json` を読めば、ほかの道具からもセッションを扱える。たとえば [codeview](https://github.com/yktsnet/codeview#extensions) には、セッションの一覧と本文を、コードや Issue と同じサイトのページにする拡張の例がある。
 
@@ -153,7 +153,7 @@ fzf の操作・JSON の項目・環境変数・フラグは [docs/usage.md](doc
 - **索引 DB を持たず、rg で候補を絞ってから読む**: 手元の履歴（約1.4GB）で `find` が1秒かからない
 - **ハブは置き場だけにし、一覧・検索・resume は手元の config dir にある会話で行う**: 検索が速く、オフラインでも動き、Claude Code が何度呼んでもハブまで行かない
 
-ほかの判断と技術の選定理由は [docs/design-decisions.md](docs/design-decisions.md) にある。
+ほかの判断と技術の選定理由は [docs/design-decisions.md](docs/design-decisions.md)（英語）にある。
 
 ## Scope
 

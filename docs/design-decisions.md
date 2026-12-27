@@ -1,75 +1,75 @@
 # Design Decisions
 
-ccreel を作るあいだに下した設計判断と、技術の選定理由。README の Design Decisions は、ここから要点を抜いたものである。
+The design decisions made while building ccreel, and the reasons for choosing its technologies. Design Decisions in the README takes the main points from here.
 
 ## Tech Stack
 
 | Layer | Technology | Reason |
 |---|---|---|
-| 本体 | Go（標準ライブラリだけ） | バイナリ1つで macOS と Linux の両方で動き、GNU と BSD のコマンドの差を避けられる |
-| 選ぶ画面 | fzf | プレビュー・複数選択・絞り込みが使える。外部コマンドとして呼ぶ |
-| 全文検索 | ripgrep | `rg` で候補のファイルを絞ってから読む。索引 DB を持たずに、手元の履歴（約1.4GB）で `find` が1秒かからない |
-| 同期 | rsync + ssh | ハブに入れるものが要らない。差分だけを送れる |
-| 配布 | Nix flake | 外部コマンドを PATH の後ろに足し、タイマーから起動されたときの最小限の PATH でも動く |
+| Core | Go (standard library only) | A single binary runs on both macOS and Linux and avoids the differences between GNU and BSD commands |
+| Picker | fzf | Offers preview, multi-select and filtering. Called as an external command |
+| Full-text search | ripgrep | Narrows the candidate files with `rg` before reading them. Without an index DB, `find` takes under 1 second on the local history (about 1.4GB) |
+| Sync | rsync + ssh | Nothing needs to be installed on the hub. Can send only the differences |
+| Distribution | Nix flake | Adds the external commands to the end of PATH, so it works even with the minimal PATH of a timer |
 
-## J1. セッションをファイル単位の rsync `--update` で合わせる
+## J1. Sync sessions per file with rsync `--update`
 
-- **選択肢**: ファイル単位の rsync `--update`（採用） / 差分の結合や索引を持つ同期（不採用）
-- **決め手**: セッションの jsonl は追記しかされず、1本は1台の端末でしか書かれない。
-  新しい方を残すだけで衝突が起きない。ハブ側では `--delete` を使わない
-- **再検討の境界**: 同じセッションを2台で書く使い方（同じ UUID を両方で resume する）が日常になったとき。
-  そのときは mirror を前回送った状態として使い、手元とハブの両方で mirror から変わったセッションを、どちらかで上書きせずに知らせる
+- **Options**: rsync `--update` per file (chosen) / sync that merges differences or keeps an index (rejected)
+- **Deciding factor**: a session's jsonl is only ever appended to, and each one is written on only one machine.
+  Keeping the newer one is enough, and no conflicts occur. `--delete` is not used on the hub side
+- **When to reconsider**: when writing the same session on 2 machines (resuming the same UUID on both) becomes routine.
+  At that point, use the mirror as the last-sent state, and report sessions that changed from the mirror both locally and on the hub without overwriting either
 
-## J2. 常時動く VPS をセッションの置き場（ハブ）にし、一覧・検索・resume は手元の写しで行う
+## J2. Make an always-on VPS the storage for sessions (the hub), and list, search and resume from a local copy
 
-- **選択肢**: VPS は置き場だけにし、各端末が push・pull して手元にも写しを持つ（採用） / いまの端末どうしの rsync を続ける（不採用） / VPS で ccreel を動かし、一覧や検索を VPS に聞く（不採用） / Syncthing などの既製品で常時同期する（不採用）
-- **決め手**: 端末どうしだと、相手がスリープしていると履歴が欠ける。`claude --resume` は手元に jsonl が無いと開けない。
-  手元に写しがあれば、検索が速く、オフラインでも動き、Claude が skill から何度も呼んでも VPS まで行かずに済む。
-  VPS にインストールするものは無く、ssh と rsync があればよい。既製品の同期は、push・pull を作り終えて動いていたので採らなかった。
-  pull は直近30日（Claude Code の保持期間）に限る。全部を pull すると、手元で消えたセッションが pull のたびに戻ってくる。
-  ハブは手元の保持期間より長い40日で消す。
-  pick は開く前に pull する。タイマーで pull も回す端末は `--no-pull` で開き、ハブの応答を待たない。
-- **再検討の境界**: 遅れや pull の待ちが気になるようになったとき（既製品の同期へ移る）、30日より古いセッションを探す場面が増えたとき、Claude Code の保持期間（`cleanupPeriodDays`）を変えたとき
+- **Options**: make the VPS storage only, with each machine pushing and pulling and keeping a local copy (chosen) / keep the existing rsync between machines (rejected) / run ccreel on the VPS and ask it for lists and searches (rejected) / always-on sync with an existing product such as Syncthing (rejected)
+- **Deciding factor**: between machines, history goes missing when the other one is asleep. `claude --resume` cannot open a session without the jsonl on the local machine.
+  With a local copy, search is fast and works offline, and Claude can call it from the skill many times without going to the VPS.
+  Nothing is installed on the VPS; ssh and rsync are enough. Sync with an existing product was not adopted because push and pull were already built and working.
+  pull is limited to the last 30 days (the retention period of Claude Code). Pulling everything would bring back locally deleted sessions on every pull.
+  The hub deletes at 40 days, longer than the local retention period.
+  pick pulls before opening. A machine that also runs pull on a timer opens with `--no-pull` and does not wait for the hub.
+- **When to reconsider**: when the delay or the wait for pull starts to bother (move to sync with an existing product), when looking for sessions older than 30 days becomes more common, or when the retention period of Claude Code (`cleanupPeriodDays`) is changed
 
-## J3. 運ぶのはセッション本体の jsonl だけにする
+## J3. Carry only the session's own jsonl
 
-- **選択肢**: 本体の jsonl だけを運ぶ（採用） / 付属物も運ぶ（不採用） / jsonl から resume に要らない行を削って運ぶ（不採用）
-- **決め手**: resume に要るのは本体の jsonl だけで、サブエージェントの呼び出しと最終報告も本体に入っている。
-  付属物は本体と同じくらいの容量を占める（手元の config dir の1つで約660MB）。
-  行を削ると Claude Code のファイルを書き換えることになる。それで減る容量は15%ほどで、削ったファイルを開けるかを確かめる手間に見合わない
-- **再検討の境界**: 別の端末でサブエージェントの中のやり取りを読み返す場面が増えたとき、または resume が付属物を読むようになったとき
+- **Options**: carry only the session's own jsonl (chosen) / carry the attachments too (rejected) / strip lines not needed for resume from the jsonl before carrying (rejected)
+- **Deciding factor**: resume needs only the session's own jsonl, which also contains the subagent calls and their final reports.
+  The attachments take up about as much space as the sessions themselves (about 660MB in one local config dir).
+  Stripping lines means rewriting Claude Code's files. That saves only about 15%, which is not worth the effort of verifying that stripped files can be opened
+- **When to reconsider**: when rereading the exchanges inside a subagent on another machine becomes more common, or when resume starts to read the attachments
 
-## J4. push は手元の mirror と比べ、変わったものがあるときだけハブにつなぐ
+## J4. push compares with a local mirror and connects to the hub only when something changed
 
-- **選択肢**: ハブと同じ形の写し（mirror）を手元に持ち、更新日時を比べて変わったときだけ送る。タイマーで毎分呼ぶ（採用） / 毎回ハブにつなぎ、差分の判定を rsync に任せる（不採用） / Claude Code の `Stop` フックから push する（不採用）
-- **決め手**: 毎回ハブにつなぐと、変わったものが無くても1回の push で ssh を3回つなぐ（ディレクトリの作成・rsync・古いものの削除）。
-  手元で比べれば、変わったものが無い回は数ミリ秒で終わり、ハブにはつながない。そのため間隔を1分まで縮められる。
-  問題になる遅れは、片方の端末で作業を終えてからもう片方で開くまでの時間で、5分おきでは直前の数往復が一覧に出ないことがあった。
-  送れなかった変更は `.push-pending` に残して次の回に送り、古いものの削除は1日に1回にする。フックは、タイマーと仕組みが2つになるので足さない
-- **再検討の境界**: 端末を閉じる直前の1分以内に更新した分が届かないことに困るようになったとき（`Stop` フックを足す）
+- **Options**: keep a local copy in the same form as the hub (mirror), compare modification times and send only when something changed; called every minute by a timer (chosen) / connect to the hub every time and leave the diff to rsync (rejected) / push from Claude Code's `Stop` hook (rejected)
+- **Deciding factor**: connecting to the hub every time makes 3 ssh connections per push even when nothing changed (creating the directory, rsync, deleting old ones).
+  Comparing locally, a run with no changes ends in a few milliseconds without connecting to the hub. That is why the interval can be shortened to 1 minute.
+  The delay that matters is the time from finishing work on one machine to opening it on the other; at every 5 minutes, the last few exchanges were sometimes missing from the list.
+  Changes that could not be sent are kept in `.push-pending` and sent next time, and old ones are deleted once a day. A hook is not added, because it would make two mechanisms alongside the timer
+- **When to reconsider**: when updates made within the last minute before closing a machine failing to arrive becomes a problem (add the `Stop` hook)
 
-## J5. config dir を分けずに1つの一覧に出し、resume はセッションのある config dir で開く
+## J5. Show all config dirs in one list, and resume in the config dir that has the session
 
-- **選択肢**: 全部の config dir のセッションを印なしで1つの一覧に出す（採用） / 起動した場所から config dir を1つ選び、その分だけを出す（不採用） / 1つの一覧に出し、どの config dir のものかの印を付ける（不採用）
-- **決め手**: どの config dir で開いても、元の会話の続きになることは変わらない。resume は、そのセッションのある config dir を `CLAUDE_CONFIG_DIR` にして開く。
-  リポの見分けは `@リポ` で足り、両方の config dir にセッションがあるリポはわずかだった。印は狭いペインで行の幅を取る
-- **再検討の境界**: 同じリポの会話が複数の config dir に多く混ざり、どの config dir（ログインしているアカウント）で開くかを選ぶ前に知る必要が出たとき
-- **例外**: 別の config dir で始めた会話を、いまの config dir（ログインしているアカウント）で続けたいことがある。`--keep-config-dir` を付けたときだけ、セッションを `--config-dir` へ写してそちらで開く。写した会話は2つの config dir にあり、ID から引くときは更新の新しい方を使う
+- **Options**: show the sessions of all config dirs in one list without marks (chosen) / choose one config dir from where it was started and show only that part (rejected) / show one list with a mark of which config dir each belongs to (rejected)
+- **Deciding factor**: whichever config dir it is opened in, it is still the continuation of the original conversation. resume opens with `CLAUDE_CONFIG_DIR` set to the config dir that has the session.
+  `@repo` is enough to tell repos apart, and only a few repos had sessions in both config dirs. A mark takes up line width in a narrow pane
+- **When to reconsider**: when conversations of the same repo are heavily mixed across config dirs, and it becomes necessary to know before choosing which config dir (logged-in account) it will open in
+- **Exception**: sometimes you want to continue a conversation started in another config dir in the current config dir (logged-in account). Only with `--keep-config-dir`, the session is copied to `--config-dir` and opened there. The copied conversation is in 2 config dirs, and looking it up by ID uses the more recently updated one
 
-## J6. ハブを置いたサーバーは pull せず、読むだけのコマンドがハブを直に読む
+## J6. The server that hosts the hub does not pull; read-only commands read the hub directly
 
-- **選択肢**: `CCREEL_HUB` が手元のディレクトリなら、読むだけのコマンドがハブも読む（採用） / サーバーでも pull する（不採用） / ハブを `CCREEL_CONFIG_DIRS` に足す（不採用）
-- **決め手**: ハブを置いたサーバーは、スマホから Remote Control でつなぐ窓口を兼ねる。pull すると、他の端末の会話が窓口の `/resume` の一覧に混ざる。
-  ハブを config dir として足すだけだと、サーバー自身の会話が手元とハブの両方に当たり、`show` が失敗し、一覧に2行ずつ出る。また、`~` の形の cwd では、ホームで起動した会話のリポを決められない。
-  読むときに手元の方を優先し、cwd の `~` を戻せば、ハブのファイルには手を入れずに済む。ハブは40日ぶんを持つので、30日より古い会話も引ける
-- **再検討の境界**: 窓口から他の端末の会話を resume したくなったとき
+- **Options**: if `CCREEL_HUB` is a local directory, read-only commands read the hub too (chosen) / pull on the server as well (rejected) / add the hub to `CCREEL_CONFIG_DIRS` (rejected)
+- **Deciding factor**: the server that hosts the hub also serves as the entry point connected to from a phone with Remote Control. If it pulled, conversations from other machines would be mixed into the entry point's `/resume` list.
+  If the hub were just added as a config dir, the server's own conversations would match both locally and on the hub, `show` would fail, and the list would show two lines each. Also, with a cwd in the `~` form, the repo of a conversation started in the home directory cannot be determined.
+  Preferring the local one when reading and restoring the `~` of cwd leaves the hub's files untouched. The hub keeps 40 days, so conversations older than 30 days can be looked up too
+- **When to reconsider**: when you want to resume conversations of other machines from the entry point
 
 ---
 
-## 保留中の判断
+## Decisions on hold
 
-決め切れていないもの。
+Not settled yet.
 
-- 全文検索を `rg -l` で絞る方式にするか、索引 DB を持つか：暫定は `rg -l`。手元の履歴（合わせて約1.4GB）で間に合っている
-- SD カード程度のハブ向けに、rsync の `--append-verify` で追記分だけを書くか：いまは push のたびにハブがファイルを丸ごと書き直すので、作業中の大きなセッションでは書き込み量がかさむ
-- 一覧の1行に出す「リポ」を、cwd の末尾から取るか、git のルートから取るか：いまは cwd の末尾から取り、worktree は元のリポの名前にする
+- Whether to narrow full-text search with `rg -l` or keep an index DB: provisionally `rg -l`. It is fast enough for the local history (about 1.4GB in total)
+- Whether to write only the appended part with rsync `--append-verify`, for hubs on something like an SD card: at present the hub rewrites the whole file on every push, so a large session in progress causes many writes
+- Whether the "repo" shown on each line of the list is taken from the end of cwd or from the git root: at present it is taken from the end of cwd, and a worktree gets the name of its original repo
