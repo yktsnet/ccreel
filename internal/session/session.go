@@ -22,7 +22,8 @@ type Meta struct {
 	ID          string    `json:"id"`
 	Path        string    `json:"path"`
 	Agent       string    `json:"agent,omitempty"`
-	Model       string    `json:"model,omitempty"` // the model that answered first. Set only for Pi, where one session can use several
+	Model       string    `json:"model,omitempty"`    // the model that answered first. Set only for Pi, where one session can use several
+	Provider    string    `json:"provider,omitempty"` // the provider of Model, as Pi records it
 	Project     string    `json:"project"`
 	CWD         string    `json:"cwd"`
 	Repo        string    `json:"repo"`
@@ -113,7 +114,7 @@ func ID(path string) string {
 	if isAgyTranscript(path) {
 		return agySessionID(path)
 	}
-	if isPiSession(path) {
+	if IsPiSession(path) {
 		return piSessionID(path)
 	}
 	return strings.TrimSuffix(filepath.Base(path), ".jsonl")
@@ -178,7 +179,7 @@ func scan(path string, terms []string) (Meta, error) {
 	if isAgyTranscript(path) {
 		return scanAgy(path, terms, nil)
 	}
-	if isPiSession(path) {
+	if IsPiSession(path) {
 		return scanPi(path, terms)
 	}
 	f, err := os.Open(path)

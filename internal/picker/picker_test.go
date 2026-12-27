@@ -10,25 +10,39 @@ import (
 	"github.com/yktsnet/ccreel/internal/session"
 )
 
-// Guarantee: Line builds one fzf line as tab-separated "UUID, title, @repo #number, time since update".
-// Guarantee: Line prints the columns after the title in a dim color.
+// Guarantee: Line builds one fzf line as tab-separated "UUID, mark and time since update, @repo, title", with #number at the head of the title.
+// Guarantee: Line prints the time and the @repo column in a dim color and a fixed width, and cuts a longer repo name with an ellipsis.
 // Guarantee: When there is no title, Line uses the first prompt, put on one line, in place of the title.
 func TestLine(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local)
 	m := session.Meta{ID: "11111111-aaaa", Repo: "demo", Issue: "417", FirstPrompt: "fix\nthe  parser", Updated: now.Add(-time.Hour)}
 	cols := strings.Split(Line(m, now), "\t")
-	// Title first; @repo #number and day follow, dimmed
-	if len(cols) != 4 || cols[0] != "11111111-aaaa" || cols[1] != "fix the parser" ||
-		cols[2] != dim+"@demo #417"+reset || cols[3] != dim+"*1h"+reset {
+	if len(cols) != 4 || cols[0] != "11111111-aaaa" || cols[1] != "\x1b[33mcl:"+reset+" "+dim+" *1h"+reset ||
+		cols[2] != dim+"@demo         "+reset || cols[3] != magenta+"#417"+reset+" fix the parser" {
 		t.Errorf("Line = %q", cols)
 	}
-	m.Title = "Fix parser"
-	if cols := strings.Split(Line(m, now), "\t"); cols[1] != "Fix parser" {
-		t.Errorf("title not preferred: %q", cols)
+	m.Title, m.Issue, m.Repo = "Fix parser", "", "a-very-long-repository"
+	cols = strings.Split(Line(m, now), "\t")
+	if cols[3] != "Fix parser" || cols[2] != dim+"@a-very-long-…"+reset {
+		t.Errorf("Line = %q", cols)
 	}
-	m.Agent = session.AgentAgy
-	if cols := strings.Split(Line(m, now), "\t"); cols[2] != dim+"[agy] @demo #417"+reset {
-		t.Errorf("agy tag missing: %q", cols[2])
+}
+
+// Guarantee: Mark abbreviates what answered in the session to two letters and a colon: cl: for Claude, ag: for Antigravity, also when used from Pi, and the head of the model name for other models in Pi.
+func TestMark(t *testing.T) {
+	for want, m := range map[string]session.Meta{
+		"cl:": {},
+		"ag:": {Agent: session.AgentAgy},
+		"qw:": {Agent: session.AgentPi, Provider: "ollama", Model: "qwen3.6:35b"},
+		"pi:": {Agent: session.AgentPi},
+	} {
+		if got := Mark(m); got != want {
+			t.Errorf("Mark(%+v) = %q, want %q", m, got, want)
+		}
+	}
+	if Mark(session.Meta{Agent: session.AgentPi, Provider: "any", Model: "claude-x"}) != "cl:" ||
+		Mark(session.Meta{Agent: session.AgentPi, Provider: "antigravity", Model: "gemini-x"}) != "ag:" {
+		t.Error("Pi sessions should be marked by what answered")
 	}
 }
 

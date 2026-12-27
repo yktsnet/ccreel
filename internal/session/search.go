@@ -60,7 +60,7 @@ func Candidates(configDir, query string) ([]string, error) {
 				return nil, err
 			}
 			for _, p := range h {
-				if isPiSession(p) {
+				if IsPiSession(p) {
 					hits = append(hits, p)
 				}
 			}

@@ -80,3 +80,40 @@ func TestPiSessions(t *testing.T) {
 		t.Errorf("runPush = %v, want local-only error", err)
 	}
 }
+
+// Guarantee: list, find and search leave out a session of another agent that is only the copy of a listed Pi session, and keep one continued after it.
+func TestPiCopiesAreHidden(t *testing.T) {
+	root, claude := t.TempDir(), t.TempDir()
+	write := func(p, body string) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line := func(ts, text string) string {
+		return `{"type":"user","cwd":"/work/demo","timestamp":"` + ts + `","message":{"role":"user","content":"` + text + `"}}` + "\n"
+	}
+	write(filepath.Join(root, "sessions", "--work-demo--", "x_"+piID+".jsonl"), piBody)
+	write(filepath.Join(claude, "projects", "-work-demo", "aaaaaaaa-1.jsonl"),
+		line("2026-03-01T10:01:00Z", "Check the tunnel plus context")+line("2026-03-01T10:03:00Z", "now"))
+	write(filepath.Join(claude, "projects", "-work-demo", "bbbbbbbb-1.jsonl"),
+		line("2026-03-01T10:01:00Z", "Check the tunnel plus context")+line("2026-03-02T10:00:00Z", "continued"))
+	t.Setenv("CCREEL_CONFIG_DIRS", claude)
+	t.Setenv("CCREEL_HUB", "")
+	t.Setenv("CCREEL_META_CACHE", "off")
+	for name, run := range map[string]func(*bytes.Buffer) error{
+		"list":   func(w *bytes.Buffer) error { return runList([]string{"--config-dir", root}, w, w) },
+		"find":   func(w *bytes.Buffer) error { return runFind([]string{"tunnel", "--config-dir", root}, w, w) },
+		"search": func(w *bytes.Buffer) error { return runSearch([]string{"tunnel", "--config-dir", root}, w, w) },
+	} {
+		var out bytes.Buffer
+		if err := run(&out); err != nil {
+			t.Fatal(err)
+		}
+		if s := out.String(); strings.Contains(s, "aaaaaaaa") || !strings.Contains(s, "bbbbbbbb") || !strings.Contains(s, "eeeeeeee") {
+			t.Errorf("%s:\n%s", name, s)
+		}
+	}
+}

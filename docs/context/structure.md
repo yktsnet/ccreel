@@ -56,7 +56,7 @@ The list does not show sessions run with `claude -p` (jsonl `entrypoint` is `sdk
 `list` and `pick` also exclude sessions with a single prompt by default; `--all` shows them. `find` and `search`, which search by words, do not exclude them.
 The repo is decided from the cwd where it was launched. Only for sessions launched in home is it decided from the last cwd. The place resume moves to is the last cwd.
 
-A config dir can also be a Pi data directory (`~/.pi/agent`). Its sessions show as `[pi:<model>]`, where the model is the one that answered first and does not change when the model is switched later. They reopen with `pi --session <path>`.
+A config dir can also be a Pi data directory (`~/.pi/agent`). The picker marks each row with a two-letter abbreviation of the model that answered (`cl:`, `ag:`); `list` shows Pi sessions as `[pi:<model>]`, where the model is the one that answered first and does not change when the model is switched later. They reopen with `pi --session <path>`. Extensions that run another agent under Pi leave a copy in that agent's history; `DropPiCopies` hides those from `list`, `pick`, `find` and `search`.
 
 The config dir is `--config-dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`.
 Subcommands other than `push` and `pull` also search the config dirs in `CCREEL_CONFIG_DIRS` (colon-separated).
