@@ -1,64 +1,64 @@
 # Sync
 
-セッションをハブ経由で別の端末へ運ぶ仕組みである。図は [README](../README.md) の「複数の端末で使う」にある。
+How sessions are carried to other machines through the hub. The figure is in the section on using several machines in the [README](../README.md).
 
-## ハブでの持ち方
+## How the hub stores them
 
-ハブには `<hub>/<config dir 名>/projects/<プロジェクト名>/<uuid>.jsonl` の形で置く。
-プロジェクト名と jsonl の `"cwd"` の先頭のホームは `~` に置き換える（`-home-alice-src-app` → `~-src-app`）。どの端末から push しても同じセッションは同じバイト列になり、pull したものを push し直しても rsync は差分なしと判定する。
+The hub stores them as `<hub>/<config dir name>/projects/<project name>/<uuid>.jsonl`.
+The home directory at the start of the project name and of `"cwd"` in the jsonl is replaced with `~` (`-home-alice-src-app` → `~-src-app`). The same session becomes the same byte sequence whichever machine pushes it, and pushing again what was pulled is judged by rsync as no difference.
 
-運ぶのはセッション本体の jsonl だけで、`<uuid>/` 配下の付属物（サブエージェントの記録・退避したツール出力）は運ばない。
+Only the session's own jsonl is carried; the attachments under `<uuid>/` (subagent records, saved tool output) are not.
 
 ## push
 
-mirror は、ハブと同じ形にした手元の写しで、既定では `$XDG_CACHE_HOME/ccreel/<config dir 名>` に置く。
-push は config dir と mirror を比べる。変わったセッションが無く、前回の送信も済んでいれば、ハブにつながずに数ミリ秒で終わる。送れなかった変更は mirror の `.push-pending` に残し、次の push で送り直す。
+The mirror is a local copy in the same form as the hub, placed by default in `$XDG_CACHE_HOME/ccreel/<config dir name>`.
+push compares the config dir with the mirror. If no session changed and the previous send also completed, it ends in a few milliseconds without connecting to the hub. Changes that could not be sent are kept in `.push-pending` of the mirror and sent again on the next push.
 
-毎分呼ぶ前提なので、cron・systemd のタイマー・launchd などに登録する。タイマーからはシェルの環境変数が見えないので、ハブの宛先も一緒に渡す。
+It is meant to be called every minute, so register it with cron, a systemd timer, launchd or the like. A timer does not see the shell's environment variables, so pass the hub destination along with it.
 
 ```cron
 * * * * * CCREEL_HUB=<hub-host>:ccreel-hub ccreel push
 ```
 
-push は config dir を1つずつ送る。config dir が複数あるなら、`--config-dir` を付けてそれぞれ呼ぶ。
+push sends one config dir at a time. If there are several config dirs, call it for each with `--config-dir`.
 
 ## pull
 
-pull は、ハブの一覧を更新日時つきで取り、mirror より新しいものだけを rsync する。新しいものが無ければ ssh 1回で終わる。
-`ccreel`（pick）は、`CCREEL_CONFIG_DIRS` に並べた config dir ごとに pull してから fzf を開く。pull に失敗しても、手元のセッションで一覧を出す。
+pull gets the hub's list with modification times and rsyncs only what is newer than the mirror. If there is nothing newer, it ends with a single ssh.
+`ccreel` (pick) pulls for each config dir listed in `CCREEL_CONFIG_DIRS` and then opens fzf. Even if pull fails, it shows the list with the local sessions.
 
-開くときの待ちをなくすには、push と同じタイマーで pull も呼び、`ccreel --no-pull` で開く。別の端末の最新は、タイマーの間隔の分だけ遅れて届く。
+To avoid the wait on opening, also call pull on the same timer as push, and open with `ccreel --no-pull`. The latest from other machines arrives later by up to the timer interval.
 
 ```cron
 * * * * * CCREEL_HUB=<hub-host>:ccreel-hub ccreel push; CCREEL_HUB=<hub-host>:ccreel-hub ccreel pull
 ```
 
-## ssh の接続
+## The ssh connection
 
-ssh は `~/.ssh/config` の多重化（`ControlMaster`）を使わず、毎回つなぎ直す。`ConnectTimeout` は新しくつなぐときにしか適用されないので、固まった多重化の接続を通すと pull がいつまでも返らない。
-つないだあとに応答が止まったら、ssh の `ServerAliveInterval` と rsync の `--timeout` で切る。初回の大きな転送のように、時間がかかっても進んでいるものは切らない。
+ssh does not use the multiplexing (`ControlMaster`) of `~/.ssh/config` and reconnects every time. `ConnectTimeout` applies only to new connections, so going through a hung multiplexed connection would keep pull from ever returning.
+If responses stop after connecting, ssh's `ServerAliveInterval` and rsync's `--timeout` cut it off. Something that takes time but is progressing, such as a large first transfer, is not cut off.
 
-## 保持期間
+## Retention period
 
-- pull は、ハブでの更新から30日以内のセッションだけを取る（Claude Code の保持期間に合わせた）。全部を取ると、手元で消えたセッションが pull のたびに戻ってくる
-- ハブと mirror からは、更新から40日を過ぎたセッションを消す。消すのは1日に1回で、最後に消した時刻を mirror の `.last-prune` に残す
+- pull takes only sessions updated on the hub within the last 30 days (matched to the retention period of Claude Code). Taking everything would bring back locally deleted sessions on every pull
+- Sessions more than 40 days past their last update are deleted from the hub and the mirror. This happens once a day, and the time of the last deletion is kept in `.last-prune` of the mirror
 
-どちらも `--pull-days`・`--keep-days` で変えられる。
+Both can be changed with `--pull-days` and `--keep-days`.
 
-## 排他
+## Exclusion
 
-push と pull は mirror の `.lock` で排他し、重なったときは待たずに止まる。初回の大きな push の最中に `ccreel` を開いても、待たされない。
+push and pull exclude each other with `.lock` of the mirror, and stop without waiting when they overlap. Opening `ccreel` during a large first push does not make you wait.
 
-## ハブを置いたサーバーで読む
+## Reading on the server that hosts the hub
 
-`CCREEL_HUB` が手元のディレクトリのとき、`list`・`find`・`search`・`show`・`outline` は、config dir ごとに `<hub>/<config dir 名>/projects` も読む。
-ハブを置いたサーバーは pull しないので、他の端末の会話はハブにしか無い。スマホから Remote Control でつなぐ Claude Code が、これで全部の端末の会話を引ける。
+When `CCREEL_HUB` is a local directory, `list`, `find`, `search`, `show` and `outline` also read `<hub>/<config dir name>/projects` for each config dir.
+The server that hosts the hub does not pull, so the conversations of other machines are only on the hub. This lets Claude Code, connected to from a phone with Remote Control, look up the conversations of all machines.
 
-- 読むときに `"cwd"` の先頭の `~` を手元のホームに戻す。ハブのファイルは書き換えない
-- 手元の config dir とハブの両方にある会話は、手元の方を使う
-- `pick`・`resume` はハブを読まない。resume はセッションのある config dir で claude を起動するので、ハブにしか無い会話は開けない
-- ssh の先のハブ（`host:path`）は読まない。その端末は pull した手元の写しを読む
+- When reading, the `~` at the start of `"cwd"` is restored to the local home. The hub's files are not rewritten
+- For conversations that are both in the local config dir and on the hub, the local one is used
+- `pick` and `resume` do not read the hub. resume starts claude in the config dir that has the session, so conversations that are only on the hub cannot be opened
+- A hub over ssh (`host:path`) is not read. That machine reads the local copy it pulled
 
-## resume するディレクトリ
+## The directory to resume in
 
-resume は、記録された cwd へ移ってから claude を起動する。cwd が手元に無いとき（別の端末の worktree など）は、手元にある一番近い祖先のディレクトリで開く。jsonl の中身は書き換えない。
+resume moves to the recorded cwd and then starts claude. When the cwd does not exist locally (such as a worktree of another machine), it opens in the nearest ancestor directory that exists locally. The content of the jsonl is not rewritten.

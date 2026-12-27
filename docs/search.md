@@ -1,63 +1,63 @@
 # Search
 
-`ccreel find` と、言葉を渡した `ccreel pick <言葉>` は、セッションに点を付け、1本に決め切れたかを判断する。
+`ccreel find`, and `ccreel pick <words>` when given words, score sessions and judge whether the result could be settled on one.
 
 ```mermaid
 flowchart TD
-  human(["👤 ccreel pick 言葉"])
+  human(["👤 ccreel pick words"])
   claude(["🤖 skill"])
-  find{{"🔍 ccreel find<br/>点を付けて並べる"}}
+  find{{"🔍 ccreel find<br/>score and rank"}}
   human ==> find
   claude --> find
-  find ==> resume(["▶️ fzf で選んで resume"])
-  find --> dec{"❓ 決め切れたか"}
+  find ==> resume(["▶️ choose with fzf and resume"])
+  find --> dec{"❓ settled on one?"}
   subgraph S["skill（Claude Code）"]
-    read(["📖 読んで続きから答える"])
-    ask(["💬 候補を見せて聞く"])
-    retry(["🔁 語を変えて1回探し直す"])
+    read(["📖 read and answer from there"])
+    ask(["💬 show candidates and ask"])
+    retry(["🔁 change the words and search once more"])
   end
-  dec -->|"1本に決まる"| read
-  dec -->|"決め切れない"| ask
-  dec -->|"候補なし"| retry
+  dec -->|"settled on one"| read
+  dec -->|"not settled"| ask
+  dec -->|"no candidates"| retry
 ```
 
-## 言葉の読み分け
+## How words are read
 
-| 書き方 | 読み方 |
+| Form | How it is read |
 |---|---|
-| `@app` | リポの指定。そのリポのセッションだけに絞る。読む本数を40本に絞る前に当てる |
-| `#417`・`417` | Issue 番号。ブランチ名か worktree の名前の番号と照らす。本文の語としても探す |
-| それ以外 | タイトルと本文で探す語 |
+| `@app` | Names a repo. Narrows to the sessions of that repo. Applied before the sessions to read are cut to 40 |
+| `#417`, `417` | Issue number. Checked against the number in the branch name or worktree name. Also searched as a word in the body |
+| Anything else | A word searched in the title and body |
 
-Issue 番号を本文の語としても探すのは、main の上で「PR #951」と話した会話にはブランチの番号が付かないためである。
+Issue numbers are also searched as words in the body because a conversation about "PR #951" held on main has no number in its branch.
 
-## 点
+## Scores
 
-| 当たり方 | 点 |
+| Match | Score |
 |---|---|
-| Issue 番号がブランチか worktree の名前と一致 | 100 |
-| タイトルに語がある | 語ごとに30 |
-| 本文に語がある | 語ごとに、語を含む発言と応答の数の対数で最大20 |
-| 全部の語に当たった | 15 |
-| 呼んだ場所と同じリポ | 10 |
-| 新しさ | 最大5 |
+| Issue number matches the branch or worktree name | 100 |
+| Word in the title | 30 per word |
+| Word in the body | Up to 20 per word, on the logarithm of the number of messages and responses that contain it |
+| All words matched | 15 |
+| Same repo as where it was called | 10 |
+| Recency | Up to 5 |
 
-各候補には当たった理由（`issue #417`・`title:締め`・`body:締め×12`・`all terms`・`same repo`）が付く。`body` の数は語を含む発言と応答の数である。Claude Code が利用者に候補を見せて聞くとき、なぜその候補なのかをそのまま示せる。
+Each candidate carries the reasons it matched (`issue #417`, `title:締め`, `body:締め×12`, `all terms`, `same repo`). The number in `body` is the number of messages and responses that contain the word. When Claude Code shows candidates to the user and asks, it can show as is why each one is a candidate.
 
-本文は人の発言と応答の文章だけで数える。ツールの呼び出しと出力、注入された CLAUDE.md は数えない。そこまで数えると、ファイルを読んだだけのセッションや、過去に `ccreel find` でその語を探したセッションが上に来る。
+The body counts only the text of the person's messages and the responses. Tool calls and output, and the injected CLAUDE.md, are not counted. Counting them would bring up sessions that merely read a file, or that once searched for that word with `ccreel find`.
 
-番号はツールの出力の数字にも当たり、候補が数百本になることがある。全部を読むと遅いので、rg で生の jsonl の当たり行数を数えて仮の順位を付け、上位40本だけを読んで点を付ける。仮の順位が同じものは、新しい順に並べる。
+Numbers also match digits in tool output, and there can be hundreds of candidates. Reading them all is slow, so rg counts the matching lines in the raw jsonl to give a provisional rank, and only the top 40 are read and scored. Ties in the provisional rank are ordered newest first.
 
-## 決め切れたかの判定
+## Judging whether it is settled
 
-1位が2位の1.5倍以上で、かつ20点以上離れているときに `decided: true` を返す。候補が1本だけのときは2位を0点とみなすので、20点に届かなければ決め切らない。
+`decided: true` is returned when the first scores at least 1.5 times the second and is at least 20 points ahead. When there is only one candidate, the second is regarded as 0 points, so it is not settled unless it reaches 20 points.
 
-決め切れるかを「数秒で答えが出なければ聞く」のような時間ではなく点差で判断するので、同じ履歴に同じ依頼をすれば、同じ候補と同じ判定が返る。
-同梱の skill は、`decided: true` なら1位を `outline` → `show` で読み、`false` なら上位3〜4本を見せて利用者に聞き、候補が無ければ語を変えて1回だけ探し直す。
+Whether it is settled is judged by the score difference, not by time as in "ask if there is no answer within a few seconds", so the same request on the same history returns the same candidates and the same judgment.
+The bundled skill reads the first with `outline` → `show` if `decided: true`; if `false`, it shows the top 3 or 4 and asks the user; and if there are no candidates, it changes the words and searches just once more.
 
-## 外すセッション
+## Sessions left out
 
-- 呼んでいる Claude Code 自身のセッション（`CLAUDE_CODE_SESSION_ID`）。いま話している会話が「直前のセッション」として返ることはない
-- `claude -p` で動かしたセッション（jsonl の `entrypoint` が `sdk-cli`）
+- The session of the calling Claude Code itself (`CLAUDE_CODE_SESSION_ID`). The conversation you are in now is never returned as "the previous session"
+- Sessions run with `claude -p` (`entrypoint` in the jsonl is `sdk-cli`)
 
-発言が1回だけのセッションは、一覧（`list`・`pick`）では外すが、言葉で探す `find` と `search` では探す。
+Sessions with only one message are left out of the lists (`list`, `pick`), but `find` and `search`, which search by words, do search them.

@@ -55,7 +55,7 @@ Claude Code reads that one; when nothing is decided, it shows the candidates and
   (reads the last three turns and picks up from there)
 ```
 
-`ccreel pick <words>`, which you type yourself, uses the same ranking as `find`. How scores are given and when a result counts as decided is in [docs/search.md](docs/search.md) (Japanese).
+`ccreel pick <words>`, which you type yourself, uses the same ranking as `find`. How scores are given and when a result counts as decided is in [docs/search.md](docs/search.md).
 
 ## On several machines
 
@@ -80,7 +80,7 @@ flowchart TD
   phone -.-> rc -->|find| hub
 ```
 
-How a session stays the same session across machines with different home paths is in [docs/sync.md](docs/sync.md) (Japanese).
+How a session stays the same session across machines with different home paths is in [docs/sync.md](docs/sync.md).
 
 ## Quick Start
 
@@ -118,7 +118,7 @@ ccreel push --config-dir ~/.pi/agent        # when you want Pi conversations sen
 ```
 
 To reach the hub server from your phone, install ccreel and the skill there too, give it the local directory as the hub, and call only push every minute.
-The server does not pull. Instead, read-only commands such as `find`, `search`, and `show` read the hub directly ([docs/sync.md](docs/sync.md#ハブを置いたサーバーで読む), Japanese).
+The server does not pull. Instead, read-only commands such as `find`, `search`, and `show` read the hub directly ([docs/sync.md](docs/sync.md#reading-on-the-server-that-hosts-the-hub)).
 
 ```sh
 export CCREEL_HUB=$HOME/ccreel-hub          # the hub itself, so a local directory
@@ -143,7 +143,7 @@ ccreel show 1c0e662e --last 3 --json
 ccreel search "month-close" --json
 ```
 
-fzf keys, JSON fields, environment variables, and flags are in [docs/usage.md](docs/usage.md) (Japanese).
+fzf keys, JSON fields, environment variables, and flags are in [docs/usage.md](docs/usage.md).
 
 Other tools can work with sessions by reading `list --json` and `show --json`. For example, [codeview](https://github.com/yktsnet/codeview#extensions) ships an example extension that turns the session list and each session into pages on the same site as your code and issues.
 
@@ -153,7 +153,7 @@ Other tools can work with sessions by reading `list --json` and `show --json`. F
 - **No index DB; rg narrows candidates before reading**: `find` takes under a second on about 1.4 GB of local history
 - **The hub only stores; listing, search, and resume run on the local copy**: search is fast, works offline, and Claude Code never reaches the hub however often it calls
 
-Other decisions and the reasons behind the tech choices are in [docs/design-decisions.md](docs/design-decisions.md) (Japanese).
+Other decisions and the reasons behind the tech choices are in [docs/design-decisions.md](docs/design-decisions.md).
 
 ## Scope
 
