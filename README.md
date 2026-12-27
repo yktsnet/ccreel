@@ -5,7 +5,7 @@
 [![CI](https://github.com/yktsnet/ccreel/actions/workflows/ci.yml/badge.svg)](https://github.com/yktsnet/ccreel/actions/workflows/ci.yml)
 
 A CLI that lists your past Claude Code conversations from every repo in one place and resumes the one you pick with Enter.
-Claude Code can search in a single call too, and reads the conversation straight away when one stands out.
+Claude Code can search them too, in a single call, and reads the match right away when one clearly stands out.
 Add a hub, a store reachable over ssh, and conversations from your other machines join the same list.
 
 ![demo: narrow conversations across all repos with @app #417, then press Enter to resume](docs/demo/demo.gif)
@@ -28,8 +28,8 @@ ccreel is a tool for resuming. It lists conversations from all repos one per lin
 ## Pick from the list and resume
 
 Type `ccreel` and sessions from every repo and every config dir are listed one per line, newest first. fzf opens full screen, and the right pane shows the conversation under the cursor.
-What you type narrows the list as you go. Narrow by repo with `@app`, by issue number with `#417`, or by time since the last update with `*3h` or `*1d`, and combine them freely. Conversations held in a worktree are grouped under the original repo.
-Enter moves to the directory the conversation was last working in and resumes it. Select several with Tab, and the second one onward opens in new tmux windows.
+What you type narrows the list as you go. Narrow by repo with `@app`, by issue number with `#417`, or by time since the last update with `*3h` or `*1d`, and combine them freely. Conversations that ran in a worktree are grouped under the original repo.
+Enter changes to the directory the conversation last worked in and resumes it. If you select several with Tab, the second and later ones open in new tmux windows.
 
 Add the data directories of Pi and Antigravity CLI to `CCREEL_CONFIG_DIRS`, and their conversations join the same list and resume in `pi` and `agy`.
 
@@ -37,14 +37,14 @@ Add the data directories of Pi and Antigravity CLI to `CCREEL_CONFIG_DIRS`, and 
 export CCREEL_CONFIG_DIRS=~/.claude:~/.pi/agent:~/.gemini/antigravity-cli
 ```
 
-The mark at the head of each row, such as `cl:` (Claude) or `ag:` (Antigravity), abbreviates the model that answered; type it to narrow the list. For Pi conversations it is the model that answered first, and other models show the first two letters of their name, such as `qw:`.
+The mark at the start of each row, such as `cl:` (Claude) or `ag:` (Antigravity), abbreviates the model that answered; type it to narrow the list. For Pi conversations it is the model that answered first, and other models show the first two letters of their name, such as `qw:`.
 
 Extensions that run Claude Code from Pi or another tool can leave a copy of the conversation in Claude Code's history. List the `entrypoint` recorded in those copies in `CCREEL_HIDE_ENTRYPOINTS`, separated by commas, and they drop out of the list and searches.
 
 ## Let Claude Code find it
 
 With the bundled skill, Claude Code calls `ccreel find` once. ccreel scores the candidates, and when the top one is far enough ahead of the second, it returns `decided: true`, meaning that one is the answer.
-Claude Code reads that one; when nothing is decided, it shows the candidates and asks before reading.
+Claude Code reads that one. Otherwise it shows you the candidates and asks before reading.
 
 ```
 > I want to continue #417
@@ -55,12 +55,12 @@ Claude Code reads that one; when nothing is decided, it shows the candidates and
   (reads the last three turns and picks up from there)
 ```
 
-`ccreel pick <words>`, which you type yourself, uses the same ranking as `find`. How scores are given and when a result counts as decided is in [docs/search.md](docs/search.md).
+`ccreel pick <words>`, which you type yourself, uses the same ranking as `find`. [docs/search.md](docs/search.md) explains how candidates are scored and when a result counts as decided.
 
 ## On several machines
 
-A conversation started on macOS does not show up in `claude --resume` on a Linux machine.
-With ccreel, each machine pushes to the hub and pulls when you open `ccreel`. Conversations carried over join the same list and search as local ones. Any hub reachable with ssh and rsync will do, and it needs no ccreel.
+On its own, `claude --resume` on a Linux machine does not show a conversation started on macOS.
+With ccreel, each machine pushes to the hub and pulls when you open `ccreel`. Pulled conversations show up in the same list and search as local ones. The hub can be anything you can reach with ssh and rsync, and it doesn't need ccreel installed.
 Put the hub on an always-on Linux server and run Claude Code there with Remote Control, and the Claude app on your phone can search conversations from every machine, even when the machine that wrote them is off.
 
 ```mermaid
@@ -80,7 +80,7 @@ flowchart TD
   phone -.-> rc -->|find| hub
 ```
 
-How a session stays the same session across machines with different home paths is in [docs/sync.md](docs/sync.md).
+[docs/sync.md](docs/sync.md) explains how a session stays the same session across machines with different home paths.
 
 ## Quick Start
 
@@ -105,19 +105,19 @@ Then type `ccreel`.
 ### On several machines
 
 Each machine also needs `rsync` and `ssh`. The hub needs only ssh key login and `rsync`, `sh`, `find`, and `stat`.
-On each machine, set the hub and call push every minute. A run with nothing changed finishes without connecting to the hub.
+On each machine, set the hub and call push every minute. If nothing has changed, push exits without connecting to the hub.
 
 ```sh
 export CCREEL_HUB=<hub-host>:ccreel-hub     # an ssh destination; a local directory also works
 ccreel push                                 # the first run sends all local history
-ccreel push --config-dir ~/.pi/agent        # when you want Pi conversations sent as well
+ccreel push --config-dir ~/.pi/agent        # to send Pi conversations too
 ```
 
 ```cron
 * * * * * CCREEL_HUB=<hub-host>:ccreel-hub ccreel push
 ```
 
-To reach the hub server from your phone, install ccreel and the skill there too, give it the local directory as the hub, and call only push every minute.
+To reach the hub server from your phone, install ccreel and the skill there too, point it at the hub's local directory, and run only push every minute.
 The server does not pull. Instead, read-only commands such as `find`, `search`, and `show` read the hub directly ([docs/sync.md](docs/sync.md#reading-on-the-server-that-hosts-the-hub)).
 
 ```sh
@@ -149,9 +149,9 @@ Other tools can work with sessions by reading `list --json` and `show --json`. F
 
 ## Design Decisions
 
-- **The CLI decides by score margin whether one conversation is decided**: Claude Code does not make that call, and the same request on the same history returns the same candidates and the same decision
+- **The CLI uses the score margin to decide whether one conversation is the answer**: Claude Code does not make that call, and the same request on the same history returns the same candidates and the same decision
 - **No index DB; rg narrows candidates before reading**: `find` takes under a second on about 1.4 GB of local history
-- **The hub only stores; listing, search, and resume run on the local copy**: search is fast, works offline, and Claude Code never reaches the hub however often it calls
+- **The hub only stores; listing, search, and resume run on the local copy**: search is fast and works offline, and Claude Code can call it as often as it likes without reaching the hub
 
 Other decisions and the reasons behind the tech choices are in [docs/design-decisions.md](docs/design-decisions.md).
 
