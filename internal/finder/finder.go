@@ -165,7 +165,14 @@ func decided(cs []Candidate) bool {
 func collect(q Query, o Options, configDir string) ([]Candidate, error) {
 	var out []Candidate
 	if fi, err := os.Stat(filepath.Join(configDir, "projects")); err == nil && fi.IsDir() {
-		cs, err := collectClaude(q, o, configDir)
+		cs, err := collectJSONL(q, o, configDir, "projects", `"(aiTitle|customTitle)":"[^"]*`)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cs...)
+	}
+	if session.IsPiDir(configDir) {
+		cs, err := collectJSONL(q, o, configDir, "sessions", `"type":"session_info".*"name":"[^"]*`)
 		if err != nil {
 			return nil, err
 		}
@@ -181,8 +188,10 @@ func collect(q Query, o Options, configDir string) ([]Candidate, error) {
 	return out, nil
 }
 
-func collectClaude(q Query, o Options, configDir string) ([]Candidate, error) {
-	root := filepath.Join(configDir, "projects")
+// collectJSONL covers Claude Code and Pi, which both keep one jsonl per session two levels down.
+// titlePat is the regexp up to where the title text starts.
+func collectJSONL(q Query, o Options, configDir, sub, titlePat string) ([]Candidate, error) {
+	root := filepath.Join(configDir, sub)
 	found := map[string]bool{}
 	prelim := map[string]int{}
 	if len(q.Terms) == 0 && q.Issue == "" {
@@ -225,8 +234,8 @@ func collectClaude(q Query, o Options, configDir string) ([]Candidate, error) {
 			found[p] = true
 			prelim[p] += bodyScore(n)
 		}
-		// The title is on the ai-title and custom-title lines of the jsonl. Old renamed titles match too, which is fine for a provisional rank
-		titles, err := count(root, `"(aiTitle|customTitle)":"[^"]*`+regexp.QuoteMeta(t), false)
+		// The title is on its own lines of the jsonl. Old renamed titles match too, which is fine for a provisional rank
+		titles, err := count(root, titlePat+regexp.QuoteMeta(t), false)
 		if err != nil {
 			return nil, err
 		}

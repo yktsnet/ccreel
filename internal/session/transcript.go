@@ -47,6 +47,9 @@ func ReadTurns(path string) ([]Turn, error) {
 	if isAgyTranscript(path) {
 		return readAgyTurns(path)
 	}
+	if isPiSession(path) {
+		return readPiTurns(path)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

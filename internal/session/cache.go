@@ -8,7 +8,7 @@ import (
 )
 
 // Bump when list assembly changes, so rows written by an old version are not shown without reassembly
-const cacheVersion = 2
+const cacheVersion = 3
 
 // cached is the Scan result for one jsonl. Headless is not in Meta's JSON, so it is kept separately
 type cached struct {

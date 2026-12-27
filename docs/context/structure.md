@@ -4,6 +4,7 @@
 cmd/ccreel/main.go          subcommand dispatch and output (table / JSON Lines). Limits and truncation notices are done here too
 internal/session/           jsonl reading
   session.go                  Discover (finds sessions), Find (looks up by leading UUID), Scan (builds one list row), ScanAll
+  agy.go, pi.go               the same reading for Antigravity CLI and Pi sessions. Both are local only and never go to the hub
   cache.go                    ScanAllCached (does not read jsonl with unchanged size and mtime; uses the kept result)
   transcript.go               ReadTurns (splits a session into turns)
   search.go                   Candidates (narrows candidates with rg), Search (reads newest first and returns matched places)
@@ -54,6 +55,8 @@ In fzf, Tab selects several. The first resumes in the current pane and from the 
 The list does not show sessions run with `claude -p` (jsonl `entrypoint` is `sdk-cli`).
 `list` and `pick` also exclude sessions with a single prompt by default; `--all` shows them. `find` and `search`, which search by words, do not exclude them.
 The repo is decided from the cwd where it was launched. Only for sessions launched in home is it decided from the last cwd. The place resume moves to is the last cwd.
+
+A config dir can also be a Pi data directory (`~/.pi/agent`). Its sessions show as `[pi:<model>]`, where the model is the one that answered first and does not change when the model is switched later. They reopen with `pi --session <path>`.
 
 The config dir is `--config-dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`.
 Subcommands other than `push` and `pull` also search the config dirs in `CCREEL_CONFIG_DIRS` (colon-separated).

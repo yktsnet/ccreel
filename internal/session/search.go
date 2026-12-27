@@ -54,6 +54,17 @@ func Candidates(configDir, query string) ([]string, error) {
 				}
 			}
 		}
+		if root := filepath.Join(configDir, "sessions"); dirExists(root) {
+			h, err := rgFiles(query, root, "--no-ignore", "--max-depth", "2", "--glob", "*.jsonl")
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range h {
+				if isPiSession(p) {
+					hits = append(hits, p)
+				}
+			}
+		}
 		return hits, nil
 	}
 	paths, err := Discover(configDir)
