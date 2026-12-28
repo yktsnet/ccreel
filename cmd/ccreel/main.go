@@ -542,7 +542,7 @@ func runPull(args []string, w, _ io.Writer) error {
 	return nil
 }
 
-// splitPassthrough splits off what follows -- as arguments to pass to claude.
+// splitPassthrough splits off what follows -- as arguments to pass to the agent that opens the session.
 func splitPassthrough(args []string) (own, rest []string) {
 	for i, a := range args {
 		if a == "--" {

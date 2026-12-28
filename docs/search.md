@@ -57,7 +57,7 @@ If `decided: true`, the bundled skill reads the top candidate with `outline` →
 
 ## Sessions left out
 
-- The calling Claude Code's own session (`CLAUDE_CODE_SESSION_ID`). The conversation you are in now is never returned as "the previous session"
+- The calling agent's own session (`CLAUDE_CODE_SESSION_ID` for Claude Code, `PI_SESSION_ID` for Pi). The conversation you are in now is never returned as "the previous session"
 - Sessions run with `claude -p` (`entrypoint` in the jsonl is `sdk-cli`)
 
 The lists (`list`, `pick`) leave out sessions with a single prompt, but `find` and `search`, which search by words, include them.
