@@ -43,9 +43,9 @@ func TestReadTurns(t *testing.T) {
 }
 
 // Guarantee: session.Find looks up a session ID by the first few characters of the UUID.
-// Guarantee: session.Find rejects with an error a spec that matches no session.
-// Guarantee: session.Find rejects with an error a spec that contains anything other than hexadecimal digits and hyphens.
-// Guarantee: session.Find rejects with an error a spec that matches multiple sessions.
+// Guarantee: session.Find returns an error for a spec that matches no session.
+// Guarantee: session.Find returns an error for a spec that contains anything other than hexadecimal digits and hyphens.
+// Guarantee: session.Find returns an error for a spec that matches multiple sessions.
 func TestFind(t *testing.T) {
 	if p, err := Find(fixtureDir, "1111"); err != nil || p != demoPath {
 		t.Errorf("Find(1111) = %q, %v", p, err)
@@ -82,7 +82,7 @@ func TestPromptTextSkipsCompactSummary(t *testing.T) {
 
 // Guarantee: A prompt with an attached image is counted as a human prompt.
 // Guarantee: A prompt starting with <pasted_content> is counted as a human prompt.
-// Guarantee: Text indicating an interruption ([Request interrupted by user], including the for tool use form) is not counted as a human prompt.
+// Guarantee: Text indicating an interruption ([Request interrupted by user], including its "for tool use" form) is not counted as a human prompt.
 // Guarantee: A message containing tool_result is not counted as a human prompt.
 // Guarantee: Notifications of background work are not counted as human prompts.
 // Guarantee: Command output is not counted as a human prompt.

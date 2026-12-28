@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Guarantee: resume looks up by ID a session in any config dir of CCREEL_CONFIG_DIRS.
+// Guarantee: resume finds a session by ID in any config dir in CCREEL_CONFIG_DIRS.
 // Guarantee: resume changes to the cwd recorded in the session and starts claude.
 // Guarantee: resume starts claude with CLAUDE_CONFIG_DIR set to the config dir that holds the session.
 func TestResumeUsesTheSessionsConfigDir(t *testing.T) {
@@ -145,7 +145,7 @@ func TestResumeKeepConfigDirCopiesTheSession(t *testing.T) {
 	}
 }
 
-// Guarantee: show and outline also look up by ID a session in another config dir of CCREEL_CONFIG_DIRS.
+// Guarantee: show and outline also find a session by ID in another config dir in CCREEL_CONFIG_DIRS.
 func TestShowFindsSessionInOtherConfigDir(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
@@ -167,7 +167,7 @@ func TestShowFindsSessionInOtherConfigDir(t *testing.T) {
 }
 
 // Guarantee: find ranks the sessions of multiple config dirs together.
-// Guarantee: find returns the config dir of each candidate with it.
+// Guarantee: find returns each candidate with its config dir.
 func TestFindRanksAcrossConfigDirs(t *testing.T) {
 	work, _ := secondConfigDir(t)
 	res, err := finder.Find(finder.ParseQuery([]string{"parser"}), finder.Options{

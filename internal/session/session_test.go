@@ -74,7 +74,7 @@ func TestScanAllOrderAndEmpty(t *testing.T) {
 // Guarantee: The repository name in a session list row is taken from the end of the cwd.
 // Guarantee: The repository name in a session list row is the name of the original repository when the cwd is inside a worktree (.claude/worktrees/… and <repo>.wt/…) or is the directory that holds worktrees itself.
 // Guarantee: The Issue number in a session list row is taken from a branch name such as task/417-… or from the worktree name.
-// Guarantee: The Issue number in a session list row is a number only when the digits are immediately followed by - and letters, and a date such as day/2026-10-08 does not become a number.
+// Guarantee: Digits count as an Issue number in a session list row only when - and letters immediately follow them, so a date such as day/2026-10-08 is not one.
 func TestRepoNameAndIssue(t *testing.T) {
 	cases := []struct{ branch, cwd, repo, issue string }{
 		{"task/417-s3-journal-store", "/home/a/src/invoice/.claude/worktrees/417-s3-journal-store", "invoice", "417"},
@@ -157,7 +157,7 @@ func TestScanPrefersCustomTitle(t *testing.T) {
 	}
 }
 
-// Guarantee: When the same UUID is in multiple projects, the session list contains only the one row with the newer update.
+// Guarantee: When the same UUID is in multiple projects, the session list has only one row for it, the most recently updated one.
 // Guarantee: When the same UUID is in multiple projects, session.Find returns the one with the newer update.
 func TestSameUUIDInTwoProjects(t *testing.T) {
 	dir := t.TempDir()
@@ -181,7 +181,7 @@ func TestSameUUIDInTwoProjects(t *testing.T) {
 }
 
 // Guarantee: The repository name in a session list row is taken from the cwd of the place where the session was started.
-// Guarantee: The repository name of a session started in the home is taken from the last cwd.
+// Guarantee: The repository name of a session started in the home directory is taken from the last cwd.
 func TestRepoComesFromWhereTheSessionStarted(t *testing.T) {
 	dir := t.TempDir()
 	home, _ := os.UserHomeDir()
