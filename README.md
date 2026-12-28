@@ -86,7 +86,7 @@ flowchart TD
 
 ### On one machine
 
-You need `claude`, `fzf`, and `rg` (installing with Nix brings them along).
+You need `claude`, `fzf`, and `rg` (installing with Nix brings `fzf` and `rg` along, but not `claude`).
 
 ```sh
 nix profile install github:yktsnet/ccreel

@@ -14,7 +14,7 @@
 | `preview <id>` | Markdown shown in the right pane of the picker |
 | `push` / `pull` | Carry sessions to and from the hub |
 
-For `<id>`, the first few characters of the UUID are enough. Arguments written after `--` in `pick` and `resume` are passed to claude as is (`ccreel resume 1c0e662e -- --permission-mode auto`).
+For `<id>`, the first few characters of the UUID are enough. Arguments written after `--` in `pick` and `resume` are passed as is to the agent that opens the session (`claude`, `pi`, or `agy`) (`ccreel resume 1c0e662e -- --permission-mode auto`).
 The flags of each command are shown with `ccreel <command> -h`.
 
 ## The fzf screen

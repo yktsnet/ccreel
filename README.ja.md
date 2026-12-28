@@ -86,7 +86,7 @@ flowchart TD
 
 ### 1台で使う
 
-手元に `claude`・`fzf`・`rg` が要る（Nix で入れれば一緒に入る）。
+手元に `claude`・`fzf`・`rg` が要る（Nix で入れれば `fzf` と `rg` は一緒に入る。`claude` は入らない）。
 
 ```sh
 nix profile install github:yktsnet/ccreel
