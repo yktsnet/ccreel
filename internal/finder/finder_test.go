@@ -61,7 +61,7 @@ func TestFindByTitleAndBody(t *testing.T) {
 }
 
 // Guarantee: Find returns sessions whose branch or worktree name has a matching Issue number.
-// Guarantee: Find puts issue #number at the head of the reasons of a candidate that matched by Issue number.
+// Guarantee: Find lists issue #number first among the reasons of a candidate that matched by Issue number.
 func TestFindByIssue(t *testing.T) {
 	r := find(t, "#12")
 	if ids(r) != "[11111111]" || r.Candidates[0].Reasons[0] != "issue #12" {
@@ -89,7 +89,7 @@ func TestTitleOutranksBody(t *testing.T) {
 	}
 }
 
-// Guarantee: Find does not return the session passed in Exclude (the one being talked in now).
+// Guarantee: Find does not return the session passed in Exclude (the current conversation).
 func TestExcludeCurrent(t *testing.T) {
 	res, err := Find(ParseQuery([]string{"parser"}), Options{ConfigDirs: []string{fixture}, Exclude: []string{demo}})
 	if err != nil {
@@ -322,7 +322,7 @@ func TestFindIsDeterministic(t *testing.T) {
 	}
 }
 
-// Guarantee: Find does not match the body on a term that appears only in tool calls and tool output.
+// Guarantee: A term that appears only in tool calls and tool output is not a body match in Find.
 func TestBodyIgnoresToolOutput(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "projects", "-home-alice-src-app", "cccccccc-0000-4000-8000-000000000001.jsonl")

@@ -28,7 +28,7 @@ func TestLine(t *testing.T) {
 	}
 }
 
-// Guarantee: Mark abbreviates what answered in the session to two letters and a colon: cl: for Claude, ag: for Antigravity, also when used from Pi, and the head of the model name for other models in Pi.
+// Guarantee: Mark abbreviates what answered in the session to two letters and a colon: cl: for Claude, ag: for Antigravity, also when used from Pi, and the first two letters of the model name for other models in Pi.
 func TestMark(t *testing.T) {
 	for want, m := range map[string]session.Meta{
 		"cl:": {},
@@ -48,8 +48,8 @@ func TestMark(t *testing.T) {
 
 // Guarantee: Ago returns times less than 24 hours ago as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise.
 // Guarantee: Ago returns elapsed time for less than 24 hours ago even across a date change.
-// Guarantee: For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (less than 240 hours ago) returns * followed by the number of days and d (*3d).
-// Guarantee: Ago returns times 10 days (240 hours) ago or earlier in weeks, rounded down (2w).
+// Guarantee: From 24 hours ago to less than 240 hours ago, Ago returns * followed by the number of whole 24-hour days and d (*3d).
+// Guarantee: For times 240 hours (10 days) ago or older, Ago returns whole weeks (2w).
 // Guarantee: Ago returns *now even when clock skew yields a future time.
 func TestAgo(t *testing.T) {
 	// Just after midnight. By calendar days, 1 hour ago would be yesterday

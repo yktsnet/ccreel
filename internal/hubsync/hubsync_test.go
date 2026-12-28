@@ -70,7 +70,7 @@ func setup(t *testing.T) (linux, mac machine, hubRoot string) {
 // Guarantee: Push sends the session body jsonl to the hub.
 // Guarantee: Push does not send the <uuid>/ attachments or memory/.
 // Guarantee: On the hub, Push replaces the home in the project name and in "cwd" with ~.
-// Guarantee: Pushing again a session obtained by Pull changes neither the contents nor the modification time on the hub.
+// Guarantee: Pushing a pulled session again changes neither its contents nor its modification time on the hub.
 // Guarantee: Pull turns a session sent by another device back into the local form (its own home) and writes it into the config dir.
 // Guarantee: Pull keeps the original modification time of the sessions it writes.
 // Guarantee: When the hub has nothing newer than the local copy, Pull takes nothing from the hub.
@@ -174,7 +174,7 @@ func TestPiSessionsAcrossMachines(t *testing.T) {
 }
 
 // Guarantee: Pull does not overwrite a session whose local copy is newer.
-// Guarantee: A session appended to locally arrives through Pull on the other device after it is pushed.
+// Guarantee: Lines appended to a session locally reach the other device through Pull after a Push.
 func TestNewerSideWins(t *testing.T) {
 	linux, mac, _ := setup(t)
 	t0 := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
@@ -357,7 +357,7 @@ func TestParseHub(t *testing.T) {
 }
 
 // Guarantee: Push and Pull connect to a hub at an ssh destination without using the multiplexing in ~/.ssh/config.
-// Guarantee: Push and Pull cut off a stalled connection and transfer after a time limit.
+// Guarantee: Push and Pull time out a stalled connection or transfer.
 func TestRemoteHubDoesNotWaitForever(t *testing.T) {
 	sh := strings.Join(sshOpts, " ")
 	for _, want := range []string{"ControlPath=none", "ServerAliveInterval=", "ConnectTimeout="} {

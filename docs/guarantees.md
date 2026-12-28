@@ -7,14 +7,14 @@ Behavior not listed here is not a promise and may change without notice.
 
 | Guarantee | Test |
 |---|---|
-| resume looks up by ID a session in any config dir of CCREEL_CONFIG_DIRS. | `TestResumeUsesTheSessionsConfigDir` |
+| resume finds a session by ID in any config dir in CCREEL_CONFIG_DIRS. | `TestResumeUsesTheSessionsConfigDir` |
 | resume changes to the cwd recorded in the session and starts claude. | `TestResumeUsesTheSessionsConfigDir` |
 | resume starts claude with CLAUDE_CONFIG_DIR set to the config dir that holds the session. | `TestResumeUsesTheSessionsConfigDir` |
 | resume --keep-config-dir copies a session in another config dir into the same project of --config-dir and starts claude with that config dir. | `TestResumeKeepConfigDirCopiesTheSession` |
 | show prints the session without failing even when the same conversation is in two config dirs after the copy. | `TestResumeKeepConfigDirCopiesTheSession` |
-| show and outline also look up by ID a session in another config dir of CCREEL_CONFIG_DIRS. | `TestShowFindsSessionInOtherConfigDir` |
+| show and outline also find a session by ID in another config dir in CCREEL_CONFIG_DIRS. | `TestShowFindsSessionInOtherConfigDir` |
 | find ranks the sessions of multiple config dirs together. | `TestFindRanksAcrossConfigDirs` |
-| find returns the config dir of each candidate with it. | `TestFindRanksAcrossConfigDirs` |
+| find returns each candidate with its config dir. | `TestFindRanksAcrossConfigDirs` |
 | pick <words> passes lines to fzf in the same ranking order as find. | `TestPickWithWordsUsesFindOrder` |
 | The fields of an outline --json item are turn, time, prompt, reply, and tools. | `TestOutlineAndSearchJSONFields` |
 | The fields of a search --json item are id, repo, title, updated, turn, kind, and snippet. | `TestOutlineAndSearchJSONFields` |
@@ -47,8 +47,8 @@ Behavior not listed here is not a promise and may change without notice.
 | When the total number of output characters exceeds --max-total, show prints only the first turn and stops. | `TestShowMaxTotal` |
 | When show stops because of --max-total, it writes the number of remaining turns and the next turn number to stderr. | `TestShowMaxTotal` |
 | When show --json stops because of --max-total, it does not mix the stop notice into the JSON Lines on stdout. | `TestShowJSONMaxTotal` |
-| pick and resume pass the arguments written after -- to claude unchanged. | `TestSplitPassthrough` |
-| resume sets CLAUDE_CONFIG_DIR in the environment it passes to claude to only the single selected config dir. | `TestClaudeEnvReplacesConfigDir` |
+| pick and resume pass the arguments written after -- to the agent unchanged. | `TestSplitPassthrough` |
+| If CLAUDE_CONFIG_DIR is already set, the environment resume passes to claude has exactly one CLAUDE_CONFIG_DIR, set to the selected config dir. | `TestClaudeEnvReplacesConfigDir` |
 | list leaves out the session in CLAUDE_CODE_SESSION_ID (the Claude Code that is calling it). | `TestListSkipsCurrentSession` |
 | list --include-current also prints the session in CLAUDE_CODE_SESSION_ID. | `TestListSkipsCurrentSession` |
 | list --repo filters by exact match of the repository name. | `TestListRepoIsExact` |
@@ -78,10 +78,10 @@ Behavior not listed here is not a promise and may change without notice.
 | Find attaches to each candidate the reasons it matched (title:term, body:term×count). | `TestFindByTitleAndBody` |
 | The body count that Find attaches to a reason is the number of human prompts and response texts that contain the term. | `TestFindByTitleAndBody` |
 | Find returns sessions whose branch or worktree name has a matching Issue number. | `TestFindByIssue` |
-| Find puts issue #number at the head of the reasons of a candidate that matched by Issue number. | `TestFindByIssue` |
+| Find lists issue #number first among the reasons of a candidate that matched by Issue number. | `TestFindByIssue` |
 | When given only @repo, Find returns only the sessions of that repository. | `TestFindByRepoOnly` |
 | Find ranks a session with the term in its title above a session that only repeats the term in its body. | `TestTitleOutranksBody` |
-| Find does not return the session passed in Exclude (the one being talked in now). | `TestExcludeCurrent` |
+| Find does not return the session passed in Exclude (the current conversation). | `TestExcludeCurrent` |
 | Find returns ErrEmpty when there is no term, number, or repository. | `TestEmptyQuery` |
 | decided is true only when the first place is at least 1.5 times the second place and also at least 20 points ahead of it. | `TestDecided` |
 | When there is only one candidate, decided treats the second place as 0 points. | `TestDecided` |
@@ -93,7 +93,7 @@ Behavior not listed here is not a promise and may change without notice.
 | Find removes the session passed in Exclude before narrowing to the read limit. | `TestExcludeIsAppliedBeforeTheReadLimit` |
 | Find does not count a session removed by Exclude toward the number of sessions read. | `TestExcludeIsAppliedBeforeTheReadLimit` |
 | For the same history and the same words, Find returns the same candidates in the same order every time. | `TestFindIsDeterministic` |
-| Find does not match the body on a term that appears only in tool calls and tool output. | `TestBodyIgnoresToolOutput` |
+| A term that appears only in tool calls and tool output is not a body match in Find. | `TestBodyIgnoresToolOutput` |
 
 ## internal/hubsync/hubsync_test.go
 
@@ -102,14 +102,14 @@ Behavior not listed here is not a promise and may change without notice.
 | Push sends the session body jsonl to the hub. | `TestPushThenPullAcrossMachines` |
 | Push does not send the <uuid>/ attachments or memory/. | `TestPushThenPullAcrossMachines` |
 | On the hub, Push replaces the home in the project name and in "cwd" with ~. | `TestPushThenPullAcrossMachines` |
-| Pushing again a session obtained by Pull changes neither the contents nor the modification time on the hub. | `TestPushThenPullAcrossMachines` |
+| Pushing a pulled session again changes neither its contents nor its modification time on the hub. | `TestPushThenPullAcrossMachines` |
 | Pull turns a session sent by another device back into the local form (its own home) and writes it into the config dir. | `TestPushThenPullAcrossMachines` |
 | Pull keeps the original modification time of the sessions it writes. | `TestPushThenPullAcrossMachines` |
 | When the hub has nothing newer than the local copy, Pull takes nothing from the hub. | `TestPushThenPullAcrossMachines` |
 | Push and Pull carry the sessions of a Pi data directory between devices, turning the home in the project name and in "cwd" into the local one. | `TestPiSessionsAcrossMachines` |
 | Push does not send the sessions of Pi subagents. | `TestPiSessionsAcrossMachines` |
 | Pull does not overwrite a session whose local copy is newer. | `TestNewerSideWins` |
-| A session appended to locally arrives through Pull on the other device after it is pushed. | `TestNewerSideWins` |
+| Lines appended to a session locally reach the other device through Pull after a Push. | `TestNewerSideWins` |
 | Push does not send a local session whose last update is older than KeepDays. | `TestPullWindowAndPrune` |
 | Pull takes only sessions updated on the hub within PullDays (default 30 days). | `TestPullWindowAndPrune` |
 | Push deletes sessions on the hub whose last update is older than KeepDays (default 40 days). | `TestPullWindowAndPrune` |
@@ -123,7 +123,7 @@ Behavior not listed here is not a promise and may change without notice.
 | ParseHub reads a spec as a local directory if there is no : before the first /. | `TestParseHub` |
 | ParseHub rejects an empty spec with an error. | `TestParseHub` |
 | Push and Pull connect to a hub at an ssh destination without using the multiplexing in ~/.ssh/config. | `TestRemoteHubDoesNotWaitForever` |
-| Push and Pull cut off a stalled connection and transfer after a time limit. | `TestRemoteHubDoesNotWaitForever` |
+| Push and Pull time out a stalled connection or transfer. | `TestRemoteHubDoesNotWaitForever` |
 
 ## internal/pathmap/pathmap_test.go
 
@@ -147,11 +147,11 @@ Behavior not listed here is not a promise and may change without notice.
 | Line builds one fzf line as tab-separated "UUID, mark and time since update, @repo, title", with #number at the head of the title. | `TestLine` |
 | Line prints the time and the @repo column in a dim color and a fixed width, and cuts a longer repo name with an ellipsis. | `TestLine` |
 | When there is no title, Line uses the first prompt, put on one line, in place of the title. | `TestLine` |
-| Mark abbreviates what answered in the session to two letters and a colon: cl: for Claude, ag: for Antigravity, also when used from Pi, and the head of the model name for other models in Pi. | `TestMark` |
+| Mark abbreviates what answered in the session to two letters and a colon: cl: for Claude, ag: for Antigravity, also when used from Pi, and the first two letters of the model name for other models in Pi. | `TestMark` |
 | Ago returns times less than 24 hours ago as elapsed time: *now under 1 minute, minutes (*12m) under 60 minutes, and hours (*23h) otherwise. | `TestAgo` |
 | Ago returns elapsed time for less than 24 hours ago even across a date change. | `TestAgo` |
-| For 24 hours ago or earlier, Ago takes the elapsed time divided by 24 hours and rounded down as the number of days, and up to 9 days (less than 240 hours ago) returns * followed by the number of days and d (*3d). | `TestAgo` |
-| Ago returns times 10 days (240 hours) ago or earlier in weeks, rounded down (2w). | `TestAgo` |
+| From 24 hours ago to less than 240 hours ago, Ago returns * followed by the number of whole 24-hour days and d (*3d). | `TestAgo` |
+| For times 240 hours (10 days) ago or older, Ago returns whole weeks (2w). | `TestAgo` |
 | Ago returns *now even when clock skew yields a future time. | `TestAgo` |
 | ResumeDir returns the recorded cwd if it exists locally. | `TestResumeDir` |
 | When the recorded cwd does not exist locally, ResumeDir returns the nearest ancestor that exists locally. | `TestResumeDir` |
@@ -183,14 +183,14 @@ Behavior not listed here is not a promise and may change without notice.
 | The repository name in a session list row is taken from the end of the cwd. | `TestRepoNameAndIssue` |
 | The repository name in a session list row is the name of the original repository when the cwd is inside a worktree (.claude/worktrees/… and <repo>.wt/…) or is the directory that holds worktrees itself. | `TestRepoNameAndIssue` |
 | The Issue number in a session list row is taken from a branch name such as task/417-… or from the worktree name. | `TestRepoNameAndIssue` |
-| The Issue number in a session list row is a number only when the digits are immediately followed by - and letters, and a date such as day/2026-10-08 does not become a number. | `TestRepoNameAndIssue` |
+| Digits count as an Issue number in a session list row only when - and letters immediately follow them, so a date such as day/2026-10-08 is not one. | `TestRepoNameAndIssue` |
 | The session list does not contain sessions run with claude -p (entrypoint is sdk-cli). | `TestScanAllSkipsHeadless` |
 | The title in a session list row is the last name given with /rename, if there is one. | `TestScanPrefersCustomTitle` |
 | The title in a session list row stays the name given with /rename even when Claude Code retitles the session after the /rename. | `TestScanPrefersCustomTitle` |
-| When the same UUID is in multiple projects, the session list contains only the one row with the newer update. | `TestSameUUIDInTwoProjects` |
+| When the same UUID is in multiple projects, the session list has only one row for it, the most recently updated one. | `TestSameUUIDInTwoProjects` |
 | When the same UUID is in multiple projects, session.Find returns the one with the newer update. | `TestSameUUIDInTwoProjects` |
 | The repository name in a session list row is taken from the cwd of the place where the session was started. | `TestRepoComesFromWhereTheSessionStarted` |
-| The repository name of a session started in the home is taken from the last cwd. | `TestRepoComesFromWhereTheSessionStarted` |
+| The repository name of a session started in the home directory is taken from the last cwd. | `TestRepoComesFromWhereTheSessionStarted` |
 | The Issue number in a session list row remains if the session was on an Issue branch or worktree partway through, even if it returned to main at the end. | `TestIssueSurvivesReturnToMain` |
 | When there are multiple Issue numbers, the one in a session list row is the one that appeared last. | `TestIssueSurvivesReturnToMain` |
 | For each term, ScanAllTerms counts the number of human prompts and response texts that contain that term. | `TestScanAllTermsCountsConversationOnly` |
@@ -208,13 +208,13 @@ Behavior not listed here is not a promise and may change without notice.
 | ReadTurns attaches to tool output the name of the tool that was called. | `TestReadTurns` |
 | The final reply of a turn is the last text in the turn. | `TestReadTurns` |
 | session.Find looks up a session ID by the first few characters of the UUID. | `TestFind` |
-| session.Find rejects with an error a spec that matches no session. | `TestFind` |
-| session.Find rejects with an error a spec that contains anything other than hexadecimal digits and hyphens. | `TestFind` |
-| session.Find rejects with an error a spec that matches multiple sessions. | `TestFind` |
+| session.Find returns an error for a spec that matches no session. | `TestFind` |
+| session.Find returns an error for a spec that contains anything other than hexadecimal digits and hyphens. | `TestFind` |
+| session.Find returns an error for a spec that matches multiple sessions. | `TestFind` |
 | The summary inserted automatically after a compact is not counted as a human prompt. | `TestPromptTextSkipsCompactSummary` |
 | A prompt with an attached image is counted as a human prompt. | `TestPromptTextShapes` |
 | A prompt starting with <pasted_content> is counted as a human prompt. | `TestPromptTextShapes` |
-| Text indicating an interruption ([Request interrupted by user], including the for tool use form) is not counted as a human prompt. | `TestPromptTextShapes` |
+| Text indicating an interruption ([Request interrupted by user], including its "for tool use" form) is not counted as a human prompt. | `TestPromptTextShapes` |
 | A message containing tool_result is not counted as a human prompt. | `TestPromptTextShapes` |
 | Notifications of background work are not counted as human prompts. | `TestPromptTextShapes` |
 | Command output is not counted as a human prompt. | `TestPromptTextShapes` |

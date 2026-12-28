@@ -114,7 +114,7 @@ func TestShowJSONMaxTotal(t *testing.T) {
 	}
 }
 
-// Guarantee: pick and resume pass the arguments written after -- to claude unchanged.
+// Guarantee: pick and resume pass the arguments written after -- to the agent unchanged.
 func TestSplitPassthrough(t *testing.T) {
 	own, rest := splitPassthrough([]string{"fzf", "--no-pull", "--", "--model", "x"})
 	if fmt.Sprint(own) != "[fzf --no-pull]" || fmt.Sprint(rest) != "[--model x]" {
@@ -122,7 +122,7 @@ func TestSplitPassthrough(t *testing.T) {
 	}
 }
 
-// Guarantee: resume sets CLAUDE_CONFIG_DIR in the environment it passes to claude to only the single selected config dir.
+// Guarantee: If CLAUDE_CONFIG_DIR is already set, the environment resume passes to claude has exactly one CLAUDE_CONFIG_DIR, set to the selected config dir.
 func TestClaudeEnvReplacesConfigDir(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "/old")
 	n := 0
