@@ -11,7 +11,7 @@ flowchart TD
   claude --> find
   find ==> resume(["▶️ choose with fzf and resume"])
   find --> dec{"❓ settled on one?"}
-  subgraph S["skill（Claude Code）"]
+  subgraph S["skill (Claude Code)"]
     read(["📖 read and answer from there"])
     ask(["💬 show candidates and ask"])
     retry(["🔁 change the words and search once more"])
