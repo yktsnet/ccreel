@@ -44,7 +44,7 @@ Behavior not listed here is not a promise and may change without notice.
 | show --turns rejects a non-numeric spec and a reversed range with an error. | `TestSelectTurns` |
 | A truncated message ends with … [truncated N chars], which states the number of characters dropped. | `TestTruncate` |
 | show treats flags placed after the session ID, as in show <id> --final --json --last 1, the same as flags placed before it. | `TestShowFlagsAfterID` |
-| When the total number of output characters exceeds --max-total, show prints only the first turn and stops. | `TestShowMaxTotal` |
+| When the output would exceed --max-total characters, show prints the turns that fit and stops, but it always prints the first turn. | `TestShowMaxTotal` |
 | When show stops because of --max-total, it writes the number of remaining turns and the next turn number to stderr. | `TestShowMaxTotal` |
 | When show --json stops because of --max-total, it does not mix the stop notice into the JSON Lines on stdout. | `TestShowJSONMaxTotal` |
 | pick and resume pass the arguments written after -- to the agent unchanged. | `TestSplitPassthrough` |
