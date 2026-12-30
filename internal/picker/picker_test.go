@@ -105,6 +105,8 @@ func TestResumeDir(t *testing.T) {
 		{filepath.Join(tmp, "home", "bob", "src"), home},
 		{filepath.Join(home, "gone"), home},
 		{home, home},
+		// An existing cwd above home is still used
+		{filepath.Join(tmp, "home"), filepath.Join(tmp, "home")},
 		{"", home},
 	}
 	for _, c := range cases {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -79,7 +81,7 @@ func TestShowFlagsAfterID(t *testing.T) {
 	}
 }
 
-// Guarantee: When the total number of output characters exceeds --max-total, show prints only the first turn and stops.
+// Guarantee: When the output would exceed --max-total characters, show prints the turns that fit and stops, but it always prints the first turn.
 // Guarantee: When show stops because of --max-total, it writes the number of remaining turns and the next turn number to stderr.
 func TestShowMaxTotal(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
@@ -92,6 +94,29 @@ func TestShowMaxTotal(t *testing.T) {
 		t.Errorf("stdout = %q", out.String())
 	}
 	if !strings.Contains(errw.String(), "1 more turn(s) from turn 2") {
+		t.Errorf("stderr = %q", errw.String())
+	}
+
+	// Two of three turns fit in the limit
+	dir := t.TempDir()
+	p := filepath.Join(dir, "projects", "-src-app", otherID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","message":{"role":"user","content":"1234"},"timestamp":"2026-03-04T09:00:00Z","cwd":"/src/app"}` + "\n"
+	if err := os.WriteFile(p, []byte(strings.Repeat(line, 3)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	out.Reset()
+	errw.Reset()
+	if err := runShow([]string{otherID, "--max-total", "10"}, &out, &errw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "## turn 2") || strings.Contains(out.String(), "## turn 3") {
+		t.Errorf("stdout = %q", out.String())
+	}
+	if !strings.Contains(errw.String(), "1 more turn(s) from turn 3") {
 		t.Errorf("stderr = %q", errw.String())
 	}
 }

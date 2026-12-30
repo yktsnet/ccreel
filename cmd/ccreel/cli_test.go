@@ -201,32 +201,62 @@ func TestPickWithWordsUsesFindOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	t.Setenv("CLAUDE_CONFIG_DIR", "../../testdata")
 	t.Setenv("CCREEL_HUB", "")
 
-	var errw bytes.Buffer
-	if err := runPick([]string{"logs", "parser", "--no-pull", "--all"}, &errw, &errw); err != nil && !strings.Contains(err.Error(), "cancelled") {
-		t.Fatalf("pick: %v %s", err, errw.String())
+	fixture, _ := filepath.Abs("../../testdata")
+	check := func(configDir, currentRepo string, words ...string) []string {
+		t.Helper()
+		t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+		var errw bytes.Buffer
+		if err := runPick(append(words, "--no-pull", "--all"), &errw, &errw); err != nil && !strings.Contains(err.Error(), "cancelled") {
+			t.Fatalf("pick: %v %s", err, errw.String())
+		}
+		b, err := os.ReadFile(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var picked []string
+		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			id, _, _ := strings.Cut(line, "\t")
+			picked = append(picked, id)
+		}
+		res, err := finder.Find(finder.ParseQuery(words), finder.Options{ConfigDirs: []string{configDir}, CurrentRepo: currentRepo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ranked []string
+		for _, c := range res.Candidates {
+			ranked = append(ranked, c.ID)
+		}
+		if strings.Join(picked, ",") != strings.Join(ranked, ",") || len(ranked) < 2 {
+			t.Errorf("pick order %v, find order %v", picked, ranked)
+		}
+		return picked
 	}
-	b, err := os.ReadFile(got)
-	if err != nil {
-		t.Fatal(err)
+	check(fixture, "", "logs", "parser")
+
+	// Inside a repo, its older session comes before a newer one of another repo
+	dir := t.TempDir()
+	const older = "cccccccc-0000-4000-8000-000000000001"
+	for id, line := range map[string]string{
+		older:   `{"type":"user","message":{"role":"user","content":"needle"},"timestamp":"2026-03-01T09:00:00Z","cwd":"/src/demo"}`,
+		otherID: `{"type":"user","message":{"role":"user","content":"needle"},"timestamp":"2026-03-02T09:00:00Z","cwd":"/src/other"}`,
+	} {
+		p := filepath.Join(dir, "projects", "-src", id+".jsonl")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(line+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	var picked []string
-	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-		id, _, _ := strings.Cut(line, "\t")
-		picked = append(picked, id)
+	repo := filepath.Join(t.TempDir(), "demo")
+	if b, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, b)
 	}
-	res, err := finder.Find(finder.ParseQuery([]string{"logs", "parser"}), finder.Options{ConfigDirs: []string{"../../testdata"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ranked []string
-	for _, c := range res.Candidates {
-		ranked = append(ranked, c.ID)
-	}
-	if strings.Join(picked, ",") != strings.Join(ranked, ",") || len(ranked) < 2 {
-		t.Errorf("pick order %v, find order %v", picked, ranked)
+	t.Chdir(repo)
+	if picked := check(dir, "demo", "needle"); picked[0] != older {
+		t.Errorf("first row %s, want the session of the current repo", picked[0])
 	}
 }
 
@@ -367,7 +397,8 @@ func TestPickOpensExtraSelectionsInTmux(t *testing.T) {
 		"CCREEL_TEST_MAIN=1",
 		"CCREEL_TEST_ARGS=pick --no-pull --all",
 		"CCREEL_CLAUDE="+filepath.Join(bin, "fake-claude"),
-		"CLAUDE_CONFIG_DIR="+fixture,
+		// The session opened in tmux is not in the primary config dir
+		"CLAUDE_CONFIG_DIR="+work,
 		"CCREEL_CONFIG_DIRS="+fixture+":"+work,
 	)
 	if b, err := cmd.CombinedOutput(); err != nil {

@@ -58,6 +58,10 @@ func TestFindByTitleAndBody(t *testing.T) {
 	if fmt.Sprint(r.Candidates[0].Reasons) != "[title:parser body:parser×2]" {
 		t.Errorf("reasons = %v", r.Candidates[0].Reasons)
 	}
+	// logs is in the body only
+	if r = find(t, "logs"); ids(r) != "[22222222]" {
+		t.Errorf("body-only word: got %s", ids(r))
+	}
 }
 
 // Guarantee: Find returns sessions whose branch or worktree name has a matching Issue number.
@@ -66,6 +70,9 @@ func TestFindByIssue(t *testing.T) {
 	r := find(t, "#12")
 	if ids(r) != "[11111111]" || r.Candidates[0].Reasons[0] != "issue #12" {
 		t.Errorf("got %s %v", ids(r), r.Candidates)
+	}
+	if r = find(t, "parser", "#12"); len(r.Candidates) == 0 || r.Candidates[0].Reasons[0] != "issue #12" {
+		t.Errorf("with a matching word: got %v", r.Candidates)
 	}
 }
 

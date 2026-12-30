@@ -270,6 +270,9 @@ func TestScanAllCachedMatchesAndRefreshes(t *testing.T) {
 		}
 		paths = append(paths, dst)
 	}
+	// Left out of the list, on the cached run too
+	paths = append(paths, writeSession(t, dir, "-src-a", "aaaaaaaa-0000-4000-8000-000000000002", time.Now(),
+		userLine("/src/a", "2026-03-01T09:00:00Z", "Reply with just: smoke", `"entrypoint":"sdk-cli",`)))
 	cache := filepath.Join(dir, "cache", "meta.json")
 	ids := func(ms []Meta) string {
 		var s []string
