@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -93,6 +95,25 @@ func TestShowMaxTotal(t *testing.T) {
 	}
 	if !strings.Contains(errw.String(), "1 more turn(s) from turn 2") {
 		t.Errorf("stderr = %q", errw.String())
+	}
+
+	// The first turn is within the limit, and the second would go past it
+	dir := t.TempDir()
+	p := filepath.Join(dir, "projects", "-src-app", otherID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","message":{"role":"user","content":"12345678"},"timestamp":"2026-03-04T09:00:00Z","cwd":"/src/app"}` + "\n"
+	if err := os.WriteFile(p, []byte(line+line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	out.Reset()
+	if err := runShow([]string{otherID, "--max-total", "10"}, &out, &errw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "## turn 1") || strings.Contains(out.String(), "## turn 2") {
+		t.Errorf("stdout = %q", out.String())
 	}
 }
 

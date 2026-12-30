@@ -341,6 +341,7 @@ func TestLockedMirror(t *testing.T) {
 func TestParseHub(t *testing.T) {
 	cases := []struct{ spec, host, root string }{
 		{"vps:ccreel", "vps", "ccreel"},
+		{"vps:/srv/hub", "vps", "/srv/hub"},
 		{"vps:", "vps", "."},
 		{"/srv/hub", "", "/srv/hub"},
 		{"./a:b", "", "./a:b"},
